@@ -39,28 +39,182 @@ Team: Joe Defusco, Shubhan Bhat, Nidhi Poojari.
 | --- | --- | --- |
 | Phase 1 | Original project built, deployed and run | commit `92d7dd0` |
 | Phase 2 | E1 model routing + backup model, E2 market-data cache, E3 tracing + cost monitoring | commit `aa763f7` (PRs #1–#12) |
-| Phase 3 (planned) | F1 Streamlit dashboard + human-approved Alpaca paper trading, F2 MCP server | in progress |
+| Phase 3 | F1 Streamlit dashboard + human-approved Alpaca paper trading, F2 MCP server, one shared analysis service, Makefile | `main` (PRs #14–#15) |
 
-Full list of Phase 2 changes, file by file: [PHASE2_CHANGES.md](PHASE2_CHANGES.md).
+File-by-file change lists: [PHASE2_CHANGES.md](PHASE2_CHANGES.md) and [PHASE3_CHANGES.md](PHASE3_CHANGES.md).
 
-### Phase 2 enhancements
+### Quick start
 
-- **E1, model routing + backup model** (`tradingagents/e1_routing.py`): one table gives each of the 12 agents a quick or deep model. If a model call fails (rate limit, server error, unknown model), the same request goes to a backup model, so the run finishes instead of crashing. Each switch is logged to `<results_dir>/e1_fallback_log.txt`.
-- **E2, market-data cache** (`tradingagents/e2_cache.py`): past-dated answers from every data tool are saved in a local SQLite file, so repeat requests skip the download. Today's data and error answers are never cached.
-- **E3, tracing + cost monitoring** (`tradingagents/e3_tracing.py`, `tradingagents/e3_cli_hook.py`): every LLM call is traced in Langfuse with its agent, model, time, tokens and errors, and a JSON summary with an estimated cost (`e3_pricing.json`) is saved after each run.
-
-### Phase 2 setup
+You need Python 3.11 or newer, git, and a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
 ```bash
 git clone https://github.com/nidhipoojari/TradingAgents.git
 cd TradingAgents
-python3 -m venv .venv
-source .venv/bin/activate            # Windows: .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[e3]" langchain   # langfuse + langchain are only needed for E3
-cp .env.example .env                 # Windows: Copy-Item .env.example .env
+make install      # creates .venv, installs everything, creates .env from .env.example
 ```
 
-New settings in `.env` (all optional; leaving them out keeps the original behavior):
+Open `.env` and set `GOOGLE_API_KEY`. Then:
+
+| Command | What it does |
+| --- | --- |
+| `make doctor` | Checks Python, packages and `.env` (never prints key values, makes no model calls) |
+| `make cli` | Runs an analysis in the terminal |
+| `make dashboard` | Opens the F1 dashboard at http://127.0.0.1:8501 |
+| `make mcp` | Starts the F2 MCP server (stdio) |
+| `make test` | Runs the offline tests (no API keys or network needed) |
+| `make lint` | Runs Ruff |
+| `make analyze` | Writes cloc + lizard reports for the Phase 3 code to `eval/phase3/` |
+| `make docker` | Runs the CLI in Docker |
+| `make clean` | Deletes caches and build files |
+
+**Windows:** there's no `make`, so use `build.ps1` with the same names, for example `.\build.ps1 install` or `.\build.ps1 dashboard`.
+
+**Without make:** `python3 -m venv .venv`, activate it, then `python -m pip install -e ".[dashboard,mcp,e3]"` and `cp .env.example .env`.
+
+### Phase 3 features
+
+- **Shared analysis service** (`tradingagents/service.py`, `tradingagents/worker.py`): the CLI, the dashboard and the MCP server all run analyses through the same code, so E1, E2 and E3 work the same everywhere. Dashboard and MCP runs happen in a separate worker process with a time limit, a cap on model calls and a cost budget. Only one analysis runs at a time; a second request gets a "busy" message.
+- **F1, dashboard + paper trading** (`tradingagents/dashboard/`, `tradingagents/execution/`): run an analysis, follow its progress, read the reports and debates, and see the model, token, cost and cache numbers. The final rating becomes a trade proposal, and only a signed-in person can approve it.
+- **F2, MCP server** (`tradingagents/mcp_server.py`, `tradingagents/mcp_read_tools.py`): lets AI assistants such as Claude Code use TradeDesk AI through five read-only tools. No tool can approve or place an order.
+
+### Using the dashboard (F1)
+
+1. Run `make dashboard` and open http://127.0.0.1:8501 (it only listens on this computer).
+2. Pick a ticker, a date and the analysts, then start the run.
+3. When it finishes, read the reports, the debate and the run metrics.
+4. To trade, check the proposal, enter the number of shares, approve it and type your password again. Or reject it. Both choices are logged.
+
+How a rating becomes a proposal:
+
+| Rating | Proposal |
+| --- | --- |
+| Buy, Overweight | Buy (you choose the quantity) |
+| Sell, Underweight | Sell, only if the paper account holds the stock (no short selling) |
+| Hold | No order, with the reason shown |
+
+Paper trading needs Alpaca **paper** keys and a dashboard user (see the settings below). Without Alpaca keys, everything else in the dashboard still works.
+
+Safety rules:
+
+- Orders only go to Alpaca's paper endpoint (`paper=True`). A live URL or `ALPACA_PAPER=false` is refused.
+- Each order is capped at $1,000 by default (`TRADINGAGENTS_MAX_ORDER_NOTIONAL`).
+- Every order needs a signed-in user and the password again at approval time.
+- Approvals and rejections go to `approval_decisions.jsonl`, and every order attempt goes to `paper_orders.jsonl`. An order is logged before it is sent.
+
+Create a dashboard user:
+
+```bash
+python -m tradingagents.execution.identity add-user YOUR_NAME --file ~/.tradingagents/dashboard_users.json
+# then in .env: TRADINGAGENTS_DASHBOARD_USERS=/full/path/to/dashboard_users.json
+```
+
+### Using the MCP server (F2)
+
+| Tool | What it does |
+| --- | --- |
+| `analyze_stock` | Runs a new analysis (uses Gemini; limited by the MCP call and cost limits) |
+| `get_report` | Returns a saved report, or one section of it |
+| `get_run_metrics` | Returns time, tokens, cost, E1 switches and E2 cache counts for a run |
+| `list_recent_runs` | Lists recent runs (up to 50) |
+| `propose_trade` | Returns the trade proposal for a run, as information only |
+
+Connect Claude Code (run this from the project folder, so the server finds `.env`):
+
+```bash
+claude mcp add tradingagents -- "$PWD/.venv/bin/tradingagents-mcp"
+```
+
+Then type `/mcp` in Claude Code to check that `tradingagents` shows five tools. stdio is the default and recommended transport. HTTP is also available (`tradingagents-mcp --transport http`), but only on 127.0.0.1 and only with `TRADINGAGENTS_MCP_TOKEN` set.
+
+### Phase 3 settings
+
+All are optional and go in `.env`. Leaving them out keeps the defaults. `.env.example` lists every setting with a comment.
+
+| Setting | Feature | Default / example |
+| --- | --- | --- |
+| `ALPACA_API_KEY`, `ALPACA_SECRET_KEY` | F1 paper trading | from your Alpaca paper account |
+| `TRADINGAGENTS_MAX_ORDER_NOTIONAL` | F1 largest order in dollars | `1000` |
+| `TRADINGAGENTS_DASHBOARD_USERS` | F1 users file (password sign-in) | `/path/to/dashboard_users.json` |
+| `TRADINGAGENTS_DASHBOARD_MAX_LLM_CALLS`, `TRADINGAGENTS_DASHBOARD_MAX_COST_USD` | F1 per-run limits | `15`, `0.04` |
+| `TRADINGAGENTS_MCP_MAX_LLM_CALLS`, `TRADINGAGENTS_MCP_MAX_COST_USD` | F2 per-run limits | 1.5 × the expected calls, `0.04` |
+| `TRADINGAGENTS_MCP_TIMEOUT_SECONDS` | F2 time limit for `analyze_stock` | `900` |
+| `TRADINGAGENTS_MCP_TOKEN` | F2 token, needed only for HTTP | 16+ characters |
+| `E3_PRICING_JSON` | Prices for the cost limits (the dashboard and MCP need it) | `e3_pricing.json` |
+
+### Phase 3 results
+
+Phase 2 code vs Phase 3 code under the same conditions (NVDA, 2026-10-23, market analyst only, E2 on):
+
+| Metric | Phase 2 (3 runs) | Phase 3 (1 run) |
+| --- | --- | --- |
+| Run time | 26.8–30.2 s (median 29.6 s) | 27.4 s |
+| LLM calls | 10–11 | 10 |
+| Tokens | 31,341–32,793 | 32,393 |
+| Estimated cost | $0.0204–$0.0217 | $0.0213 |
+
+The new features didn't make the agent slower or more expensive.
+
+| Other Phase 3 checks | Result |
+| --- | --- |
+| Live dashboard run, NVDA, all four analysts | 31.1 s click to result, 16 calls, 59,952 tokens, about $0.034 |
+| Gemini 429 during that run | E1 opened the circuit breaker and the backup model finished the run |
+| Offline tests | 1,391 in Phase 2 → 2,114 in Phase 3 (2,113 pass, 1 skipped) |
+| Same workload through CLI, dashboard and MCP | Same rating, report, calls and tokens |
+| Risk-debate prompt fix | Each argument is now sent once: about 1,285 fewer input tokens per four-analyst run (estimated from saved prompts) |
+
+Evidence files: `results/phase3_matched_nvda_20261127/`, `results/phase3_final_eval_20261127/` (its README lists every folder), and [PHASE3_HANDOFF.md](PHASE3_HANDOFF.md).
+
+### Phase 2 feedback and how we answered it
+
+Our Phase 2 grade came with four comments. Here is each one, what we did, and where to check it.
+
+**1. "Compare AAPL and MSFT with their own earlier runtime, not with NVDA."**
+
+- **What we did:** ran AAPL and MSFT live with the Phase 3 code, using the same script and settings as their Phase 2 runs, and put each stock next to itself.
+- **Result:**
+
+  | Stock | Phase 2 | Phase 3 | Why |
+  | --- | --- | --- | --- |
+  | AAPL | 27.1 s | 25.5 s | 1.6 s faster |
+  | MSFT | 28.7 s | 31.4 s | Gemini refused 2 calls (429); E1 sent them to the backup model |
+
+  With one run per stock this means **no regression**, not a speedup. We also no longer call the Phase 2 drop from 64 s / 72 s to 27 s / 29 s a speedup. That came from the free Gemini quota, not our code.
+- **Check it:** [`results/phase3_matched_aapl_msft_20261128/`](results/phase3_matched_aapl_msft_20261128/README.md)
+
+**2. "The cache key leaves out the data provider. Test the same stock and date with two providers."**
+
+- **What we did:** every E2 cache key now includes the data vendor (for example yfinance or Alpha Vantage). A cached answer is only given back to a run that uses the same vendor.
+- **Result:** the test asks for the same stock (NVDA) and the same dates, first from yfinance and then from Alpha Vantage. The second request goes to Alpha Vantage and does not get the cached yfinance data. Switching back to yfinance serves the original yfinance entry. Each vendor is called once. Old Phase 2 cache entries don't say which vendor wrote them, so they are never served.
+- **Check it:** `tests/test_e2_vendor_key.py` (`test_switching_vendors_does_not_serve_the_other_vendors_answer`), code in `tradingagents/e2_cache.py`
+
+**3. "Your tracing overhead only counted recording data locally. Include the time to send it to Langfuse."**
+
+- **What we did:** each run's E3 summary now also saves how long the final send to Langfuse took (`langfuse_flush_seconds`).
+- **Result:**
+
+  | | AAPL | MSFT |
+  | --- | --- | --- |
+  | Record locally | ~0.013 s | ~0.013 s |
+  | Send to Langfuse | 0.176 s | 1.065 s |
+  | **Total tracing time** | **~0.19 s (0.7% of the run)** | **~1.08 s (3.4% of the run)** |
+
+  The send is capped at 10 s (`E3_FLUSH_TIMEOUT_SECONDS`), so a slow Langfuse can't hold up the end of a run.
+- **Check it:** `tradingagents/e3_cli_hook.py`, test `test_e3_save_records_how_long_the_langfuse_send_took` in `tests/test_worker.py`, numbers in the same results folder as point 1
+
+**4. "The report gives both four and seven routing tests, and 15 forced failures while the saved results show 10."**
+
+- **What happened:** both mismatches came from numbers written at different times.
+  - **Routing tests:** "4" was written when `tests/test_e1_routing.py` had four tests. At the Phase 2 tag (`phase2-final`, aa763f7) it has **seven**. Seven is correct.
+  - **Forced failures:** there were **two separate forced-failure runs**. The run in the Phase 2 report's Figure 1 had 15 failed calls (33.4 s, recorded on screen). The saved results in `eval/forced_failure/` are a second run on November 14 with 10 failed calls. Every failed call in both runs went to the backup model, and both runs finished with an Overweight rating.
+- **What we changed:** every number in the Phase 3 report and this README says which run or file it comes from.
+
+### Phase 2 enhancements
+
+- **E1, model routing + backup model** (`tradingagents/e1_routing.py`): one table gives each of the 12 agents a quick or deep model. If a model call fails (rate limit, server error, unknown model), the same request goes to a backup model, so the run finishes instead of crashing. Each switch is logged to `<results_dir>/e1_fallback_log.txt`. Phase 3 added bounded retries and a circuit breaker.
+- **E2, market-data cache** (`tradingagents/e2_cache.py`): past-dated answers from every data tool are saved in a local SQLite file, so repeat requests skip the download. Today's data and error answers are never cached.
+- **E3, tracing + cost monitoring** (`tradingagents/e3_tracing.py`, `tradingagents/e3_cli_hook.py`): every LLM call is traced in Langfuse with its agent, model, time, tokens and errors, and a JSON summary with an estimated cost (`e3_pricing.json`) is saved after each run.
+
+Phase 2 settings in `.env` (all optional; leaving them out keeps the original behavior):
 
 | Setting | Enhancement | Example |
 | --- | --- | --- |
@@ -70,19 +224,11 @@ New settings in `.env` (all optional; leaving them out keeps the original behavi
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | E3 Langfuse keys | from your Langfuse project |
 | `E3_PRICING_JSON`, `E3_RESULTS_DIR` | E3 price file and summary folder | `e3_pricing.json`, `e3_results` |
 
-Run one analysis:
+Run one analysis without prompts:
 
 ```bash
 python -m cli.main --ticker NVDA --date 2026-10-23 --analysts market --no-checkpoint --save --no-show
 ```
-
-Run the offline tests (no API key needed):
-
-```bash
-python -m pytest -q
-```
-
-On macOS/Linux, 3 tests in `tests/test_cache_writes.py` fail. They come from the original TradingAgents code, were not changed in Phase 2, and simulate Windows file locking, which doesn't work on these systems. All other tests pass.
 
 ### Phase 2 results
 
@@ -98,6 +244,12 @@ Phase 1 code vs Phase 2 code, run under the same conditions (NVDA, 2026-10-23, m
 | Data-load time, warm cache (E2) | 3.69 s | 0.003 s |
 
 Evidence files: `results/phase2/`, `eval/` (forced-failure test, Phase 1 vs Phase 2 runs, cloc and lizard reports) and the scripts in `scripts/`.
+
+### Tests
+
+`make test` (or `python -m pytest -q`) runs the offline suite. It needs no API keys or network. Install the extras first (`make install`), or the dashboard and Alpaca tests fail with `No module named 'streamlit'`.
+
+The suite passes on Linux (CI runs it on Python 3.11 to 3.14 for every pull request) and on macOS (checked locally). One test is skipped unless the optional Amazon Bedrock SDK is installed.
 
 ## News
 
