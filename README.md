@@ -164,6 +164,50 @@ The new features didn't make the agent slower or more expensive.
 
 Evidence files: `results/phase3_matched_nvda_20261127/`, `results/phase3_final_eval_20261127/` (its README lists every folder), and [PHASE3_HANDOFF.md](PHASE3_HANDOFF.md).
 
+### Phase 2 feedback and how we answered it
+
+Our Phase 2 grade came with four comments. Here is each one, what we did, and where to check it.
+
+**1. "Compare AAPL and MSFT with their own earlier runtime, not with NVDA."**
+
+- **What we did:** ran AAPL and MSFT live with the Phase 3 code, using the same script and settings as their Phase 2 runs, and put each stock next to itself.
+- **Result:**
+
+  | Stock | Phase 2 | Phase 3 | Why |
+  | --- | --- | --- | --- |
+  | AAPL | 27.1 s | 25.5 s | 1.6 s faster |
+  | MSFT | 28.7 s | 31.4 s | Gemini refused 2 calls (429); E1 sent them to the backup model |
+
+  With one run per stock this means **no regression**, not a speedup. We also no longer call the Phase 2 drop from 64 s / 72 s to 27 s / 29 s a speedup. That came from the free Gemini quota, not our code.
+- **Check it:** [`results/phase3_matched_aapl_msft_20261128/`](results/phase3_matched_aapl_msft_20261128/README.md)
+
+**2. "The cache key leaves out the data provider. Test the same stock and date with two providers."**
+
+- **What we did:** every E2 cache key now includes the data vendor (for example yfinance or Alpha Vantage). A cached answer is only given back to a run that uses the same vendor.
+- **Result:** the test asks for the same stock (NVDA) and the same dates, first from yfinance and then from Alpha Vantage. The second request goes to Alpha Vantage and does not get the cached yfinance data. Switching back to yfinance serves the original yfinance entry. Each vendor is called once. Old Phase 2 cache entries don't say which vendor wrote them, so they are never served.
+- **Check it:** `tests/test_e2_vendor_key.py` (`test_switching_vendors_does_not_serve_the_other_vendors_answer`), code in `tradingagents/e2_cache.py`
+
+**3. "Your tracing overhead only counted recording data locally. Include the time to send it to Langfuse."**
+
+- **What we did:** each run's E3 summary now also saves how long the final send to Langfuse took (`langfuse_flush_seconds`).
+- **Result:**
+
+  | | AAPL | MSFT |
+  | --- | --- | --- |
+  | Record locally | ~0.013 s | ~0.013 s |
+  | Send to Langfuse | 0.176 s | 1.065 s |
+  | **Total tracing time** | **~0.19 s (0.7% of the run)** | **~1.08 s (3.4% of the run)** |
+
+  The send is capped at 10 s (`E3_FLUSH_TIMEOUT_SECONDS`), so a slow Langfuse can't hold up the end of a run.
+- **Check it:** `tradingagents/e3_cli_hook.py`, test `test_e3_save_records_how_long_the_langfuse_send_took` in `tests/test_worker.py`, numbers in the same results folder as point 1
+
+**4. "The report gives both four and seven routing tests, and 15 forced failures while the saved results show 10."**
+
+- **What happened:** both mismatches came from numbers written at different times.
+  - **Routing tests:** "4" was written when `tests/test_e1_routing.py` had four tests. At the Phase 2 tag (`phase2-final`, aa763f7) it has **seven**. Seven is correct.
+  - **Forced failures:** there were **two separate forced-failure runs**. The run in the Phase 2 report's Figure 1 had 15 failed calls (33.4 s, recorded on screen). The saved results in `eval/forced_failure/` are a second run on November 14 with 10 failed calls. Every failed call in both runs went to the backup model, and both runs finished with an Overweight rating.
+- **What we changed:** every number in the Phase 3 report and this README says which run or file it comes from.
+
 ### Phase 2 enhancements
 
 - **E1, model routing + backup model** (`tradingagents/e1_routing.py`): one table gives each of the 12 agents a quick or deep model. If a model call fails (rate limit, server error, unknown model), the same request goes to a backup model, so the run finishes instead of crashing. Each switch is logged to `<results_dir>/e1_fallback_log.txt`. Phase 3 added bounded retries and a circuit breaker.
