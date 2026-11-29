@@ -981,6 +981,7 @@ def _record_failure(exc, *, error, request, run_id, config, stats, failed_calls,
                             "partial_cost_usd": cost["partial_cost_usd"], "note": cost["note"]}
         if summary:
             usage["langfuse_flush"] = summary.get("langfuse_flush")
+            usage["langfuse_flush_seconds"] = summary.get("langfuse_flush_seconds")
             usage["per_agent"] = summary.get("per_agent")
             usage["timing"] = summary.get("timing")
         results_dir = run_directory(config, request.ticker, request.trade_date)

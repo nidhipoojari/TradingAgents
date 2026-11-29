@@ -212,8 +212,12 @@ class E3Session:
             if getattr(self, "sdk_retries_observed", None) is not None:   # Phase 3: hidden SDK retries seen
                 summary["sdk_retries_observed"] = self.sdk_retries_observed
             # Langfuse first, bounded, so the summary can say whether the traces went out.
+            # The flush time is recorded too: tracing's full cost is local recording
+            # plus sending to Langfuse, and wall_time_seconds ends before this send.
             if self.client is not None:
+                flush_started = time.monotonic()
                 summary["langfuse_flush"] = bounded_flush(self.client, flush_timeout())
+                summary["langfuse_flush_seconds"] = round(time.monotonic() - flush_started, 3)
 
             # Save E3 metrics
             target = Path(os.getenv("E3_RESULTS_DIR", "e3_results"))

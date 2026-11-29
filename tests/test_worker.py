@@ -278,7 +278,27 @@ def test_e3_save_bounds_its_langfuse_flush(tmp_path, monkeypatch):
     started = time.monotonic()
     session.save()
     assert time.monotonic() - started < 3
-    assert json.loads(session.saved_path.read_text())["langfuse_flush"] == "timed_out"
+    summary = json.loads(session.saved_path.read_text())
+    assert summary["langfuse_flush"] == "timed_out"
+    assert 0.3 <= summary["langfuse_flush_seconds"] < 3   # the wait is recorded, up to the bound
+
+
+@pytest.mark.unit
+def test_e3_save_records_how_long_the_langfuse_send_took(tmp_path, monkeypatch):
+    """Tracing's cost includes sending to Langfuse, so the summary times the flush."""
+    from tradingagents.e3_cli_hook import E3Session
+    from tradingagents.e3_tracing import E3MetricsCallback
+
+    class SendingClient:
+        def flush(self):
+            time.sleep(0.2)
+
+    monkeypatch.setenv("E3_RESULTS_DIR", str(tmp_path))
+    session = E3Session("NVDA", DATE, callbacks=[E3MetricsCallback()], client=SendingClient(), run_id="r2")
+    session.save()
+    summary = json.loads(session.saved_path.read_text())
+    assert summary["langfuse_flush"] == "ok"
+    assert 0.2 <= summary["langfuse_flush_seconds"] < 2
 
 
 # ------------------------------------------------------------------ start-up, watchdog, spare
