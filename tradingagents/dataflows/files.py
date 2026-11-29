@@ -64,6 +64,11 @@ def _hold_posix(handle, wait: bool = True) -> Iterator[bool]:
         fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
+# Windows and Linux name this error EDEADLOCK; macOS has only EDEADLK (the same error).
+# The fallback lets the Windows lock code be tested with a stand-in msvcrt on any OS.
+_EDEADLOCK = getattr(errno, "EDEADLOCK", errno.EDEADLK)
+
+
 @contextmanager
 def _hold_windows(handle, wait: bool = True) -> Iterator[bool]:
     import msvcrt
@@ -74,12 +79,12 @@ def _hold_windows(handle, wait: bool = True) -> Iterator[bool]:
             msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1)
             break
         except OSError as exc:
-            if not wait and exc.errno in (errno.EACCES, errno.EDEADLOCK):
+            if not wait and exc.errno in (errno.EACCES, _EDEADLOCK):
                 yield False   # another writer holds it
                 return
             # LK_LOCK gives up after about ten seconds of another writer's hold;
             # any other failure is not a wait.
-            if exc.errno != errno.EDEADLOCK:
+            if exc.errno != _EDEADLOCK:
                 raise
     try:
         yield True
