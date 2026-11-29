@@ -249,7 +249,7 @@ Evidence files: `results/phase2/`, `eval/` (forced-failure test, Phase 1 vs Phas
 
 `make test` (or `python -m pytest -q`) runs the offline suite. It needs no API keys or network. Install the extras first (`make install`), or the dashboard and Alpaca tests fail with `No module named 'streamlit'`.
 
-On macOS, 3 tests in `tests/test_cache_writes.py` fail. They come from the original TradingAgents code and simulate Windows file locking, which doesn't work on macOS.
+The suite passes on macOS, Linux and Windows (1 test is skipped unless the optional Amazon Bedrock SDK is installed). CI runs it on Python 3.11 to 3.14 for every pull request.
 
 ## News
 
