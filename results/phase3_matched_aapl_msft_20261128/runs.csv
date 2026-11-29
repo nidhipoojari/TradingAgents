@@ -1,0 +1,3 @@
+plan,run_id,ticker,tracing,exit_code,wall_seconds,llm_calls,tool_calls,tokens_in,tokens_out,tokens_total,cli_elapsed_seconds,cost_usd,e2_hits,e2_misses,e2_hit_rate_pct,e3_cost_usd,e3_llm_errors,e3_models,e3_llm_busy_seconds,e3_before_first_llm_seconds,e3_between_llm_seconds,e3_after_last_llm_seconds,rating,e1_fallback_lines,success
+phase2-rerun,01_AAPL,AAPL,True,0,25.463,10,3,21174,5319,26493,22.2,0.01965,0,5,0.0,0.01965,0,gemini-3.5-flash-lite,21.145,0.837,0.53,0.023,Buy,0,True
+phase2-rerun,02_MSFT,MSFT,True,0,31.376,12,3,24823,6918,31741,27.4,0.024742,0,5,0.0,,2,"gemini-3.1-flash-lite,gemini-3.5-flash-lite",25.925,1.029,0.802,0.02,Hold,2,True
