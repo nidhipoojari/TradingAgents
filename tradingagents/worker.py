@@ -172,21 +172,27 @@ def _child(conn, setup: str | None) -> None:
     rows_baseline = e2_cache.row_count(config.get("data_cache_dir")) if e2_on else None
     tools = {"started": 0, "finished": 0, "failed": 0, "seq": 0}
     tools_lock = threading.Lock()
+    # Checkpoints come from two threads (after a tool call, and with each heartbeat). One lock over
+    # the whole snapshot-and-send keeps them in order: without it, a heartbeat snapshot taken before
+    # a tool's E2 miss could be sent after the tool's newer checkpoint and replace it in the parent.
+    checkpoint_lock = threading.Lock()
 
     def checkpoint():
-        with tools_lock:
-            tools["seq"] += 1
-            snapshot = {"seq": tools["seq"], "at": time.time(), "tool_calls_started": tools["started"],
-                        "tool_calls_finished": tools["finished"], "tool_calls_failed": tools["failed"]}
-        if e2_on:
-            now = e2_cache.stats_snapshot()
-            counts = {key: now[key] - e2_baseline.get(key, 0) for key in ("hits", "misses", "skipped")}
-            rows = e2_cache.row_count(config.get("data_cache_dir"))
-            counts["saved_entries"] = rows - rows_baseline if rows is not None and rows_baseline is not None else None
-            snapshot["e2_cache"] = counts
-        else:
-            snapshot["e2_cache"] = None
-        send("checkpoint", snapshot)
+        with checkpoint_lock:
+            with tools_lock:
+                tools["seq"] += 1
+                snapshot = {"seq": tools["seq"], "at": time.time(), "tool_calls_started": tools["started"],
+                            "tool_calls_finished": tools["finished"], "tool_calls_failed": tools["failed"]}
+            if e2_on:
+                now = e2_cache.stats_snapshot()
+                counts = {key: now[key] - e2_baseline.get(key, 0) for key in ("hits", "misses", "skipped")}
+                rows = e2_cache.row_count(config.get("data_cache_dir"))
+                counts["saved_entries"] = (rows - rows_baseline
+                                           if rows is not None and rows_baseline is not None else None)
+                snapshot["e2_cache"] = counts
+            else:
+                snapshot["e2_cache"] = None
+            send("checkpoint", snapshot)
 
     def heartbeat():
         while not finished.wait(HEARTBEAT_INTERVAL):
@@ -456,6 +462,13 @@ class _Tally:
         return [r for r in self.calls.values() if r["end"] is None]
 
 
+def _newer_checkpoint(current: dict | None, incoming: dict, received: float) -> dict | None:
+    """Keep the newest checkpoint by its sequence number, whatever order the messages arrived in."""
+    if current is not None and incoming.get("seq", 0) < current.get("seq", 0):
+        return current
+    return {**incoming, "received_mono": received}
+
+
 def _checkpoint_view(checkpoint: dict | None) -> dict | None:
     """The child's last checkpoint, labelled as what it is: confirmed up to then, a lower bound after."""
     if not checkpoint:
@@ -709,7 +722,7 @@ def run_in_worker(request: service.AnalysisRequest, *, on_event=None, cancel: th
             elif kind == "flushed":
                 flush_status = message[1]
             elif kind == "checkpoint":
-                checkpoint = {**message[1], "received_mono": last_heard}
+                checkpoint = _newer_checkpoint(checkpoint, message[1], last_heard)
             elif kind in ("budget", "deadline"):
                 # The child is stopping itself; if a model call hangs, terminate it after the grace
                 # period exactly as for a cancel by the person.

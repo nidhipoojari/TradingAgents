@@ -246,6 +246,19 @@ def worker_env(tmp_path, monkeypatch):
 
 
 @pytest.mark.unit
+def test_a_late_older_checkpoint_never_replaces_a_newer_one():
+    """Checkpoints come from two worker threads; the parent keeps the newest by seq, not the last to arrive."""
+    from tradingagents.worker import _newer_checkpoint
+
+    newer = {"seq": 3, "tool_calls_started": 1, "e2_cache": {"misses": 1}}
+    older = {"seq": 2, "tool_calls_started": 1, "e2_cache": {"misses": 0}}
+    kept = _newer_checkpoint(None, newer, 10.0)
+    kept = _newer_checkpoint(kept, older, 11.0)                 # arrives later, but was taken earlier
+    assert kept["seq"] == 3 and kept["e2_cache"]["misses"] == 1 and kept["received_mono"] == 10.0
+    assert _newer_checkpoint(kept, {"seq": 4, "e2_cache": {"misses": 2}}, 12.0)["e2_cache"]["misses"] == 2
+
+
+@pytest.mark.unit
 def test_a_frozen_worker_still_reports_its_last_checkpoint(worker_env):
     from tests.test_worker import _request
     from tradingagents import worker
