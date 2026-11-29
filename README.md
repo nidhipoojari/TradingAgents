@@ -158,7 +158,7 @@ The new features didn't make the agent slower or more expensive.
 | --- | --- |
 | Live dashboard run, NVDA, all four analysts | 31.1 s click to result, 16 calls, 59,952 tokens, about $0.034 |
 | Gemini 429 during that run | E1 opened the circuit breaker and the backup model finished the run |
-| Offline tests | 1,391 in Phase 2 → 2,114 in Phase 3 (2,113 pass, 1 skipped) |
+| Offline tests | 1,391 in Phase 2 → 2,116 in Phase 3 (2,115 pass, 1 skipped) |
 | Same workload through CLI, dashboard and MCP | Same rating, report, calls and tokens |
 | Risk-debate prompt fix | Each argument is now sent once: about 1,285 fewer input tokens per four-analyst run (estimated from saved prompts) |
 
