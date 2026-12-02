@@ -34,6 +34,7 @@ from typing import Any
 
 from tradingagents import audit_log
 from tradingagents.dataflows.files import locked
+from tradingagents.execution import trade_timing
 from tradingagents.execution.order_policy import (
     MARKET_ORDERS_DISABLED,
     ApprovedOrder,
@@ -299,7 +300,8 @@ class AlpacaPaperBroker:
             raise BrokerError(f"could not check for an earlier order: {type(exc).__name__}: {exc}") from None
 
     def submit(self, order: ApprovedOrder, limits: OrderLimits | None = None, *,
-               source: str = "dashboard", on_approved=None) -> OrderReceipt:
+               source: str = "dashboard", on_approved=None,
+               analysis_timing: dict | None = None) -> OrderReceipt:
         """Send one approved order to the paper account, at most once per client order ID.
 
         Every safeguard runs here, immediately before sending, whatever a caller
@@ -316,6 +318,10 @@ class AlpacaPaperBroker:
         ``on_approved(order)`` (the dashboard's approval-decision log) runs under the ledger lock once every
         check has passed, immediately before the ledger's ``approved`` line: a repeat submission never reaches
         it, and if it raises, nothing is written to the ledger and nothing is sent (ApprovalNotRecorded).
+
+        ``analysis_timing`` (trade_timing.analysis_window: when the analysis started and finished) is recorded,
+        with when the order was handed to Alpaca and when Alpaca acknowledged it, as ``timing`` on the
+        ``submitted`` line. Measurement only: it is read by no check and cannot stop or alter an order.
         """
         if not isinstance(order, ApprovedOrder):
             raise TypeError("only an ApprovedOrder (see order_policy.approve) can be submitted")
@@ -376,14 +382,17 @@ class AlpacaPaperBroker:
                     raise ApprovalNotRecorded(f"the approval could not be recorded ({type(exc).__name__}); "
                                               "nothing was sent") from None
             self._record("approved", order, source, effective, **checked)
+            sent_at = trade_timing.utc_now()
             try:
                 placed = self.trading.submit_order(order_data=request)
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"
                 self._record("failed", order, source, effective, error=error[:500], **checked)
                 raise SubmissionFailed(f"Alpaca did not accept the order: {error}") from None
+            acknowledged_at = trade_timing.utc_now()
             receipt = self._receipt(placed, order, duplicate=False)
-            self._record("submitted", order, source, effective, receipt=receipt, **checked)
+            timing = trade_timing.measurements(analysis_timing, sent_at, acknowledged_at)
+            self._record("submitted", order, source, effective, receipt=receipt, timing=timing, **checked)
             return receipt
 
     @staticmethod

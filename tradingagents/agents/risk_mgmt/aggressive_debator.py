@@ -1,10 +1,10 @@
 from tradingagents.agents.context import (
+    analyst_reports_section,
     get_instrument_context_from_state,
     get_language_instruction,
     get_portfolio_context_from_state,
     latest_argument_unless_in_history,
     opponent_argument_or_opening,
-    report_or_absent,
 )
 
 
@@ -21,14 +21,17 @@ def create_aggressive_debator(llm):
             risk_debate_state.get("current_neutral_response", ""), "neutral analyst"
         )
 
-        market_research_report = report_or_absent(state["market_report"], "market")
-        sentiment_report = report_or_absent(state["sentiment_report"], "sentiment")
-        news_report = report_or_absent(state["news_report"], "news")
-        fundamentals_report = report_or_absent(state["fundamentals_report"], "fundamentals")
         instrument_context = get_instrument_context_from_state(state)
         portfolio_context = get_portfolio_context_from_state(state)
 
         trader_decision = state["trader_investment_plan"]
+
+        reports_section = analyst_reports_section([
+            ("Market Research Report", state["market_report"], "market"),
+            ("Social Media Sentiment Report", state["sentiment_report"], "sentiment"),
+            ("Latest World Affairs Report", state["news_report"], "news"),
+            ("Company Fundamentals Report", state["fundamentals_report"], "fundamentals"),
+        ])
 
         prompt = f"""As the Aggressive Risk Analyst, your role is to actively champion high-reward, high-risk opportunities, emphasizing bold strategies and competitive advantages. When evaluating the trader's decision or plan, focus intently on the potential upside, growth potential, and innovative benefits—even when these come with elevated risk. Use the provided market data and sentiment analysis to strengthen your arguments and challenge the opposing views. Specifically, respond directly to each point made by the conservative and neutral analysts, countering with data-driven rebuttals and persuasive reasoning. Highlight where their caution might miss critical opportunities or where their assumptions may be overly conservative. Here is the trader's decision:
 
@@ -38,10 +41,7 @@ Your task is to create a compelling case for the trader's decision by questionin
 
 {instrument_context}
 {portfolio_context}
-Market Research Report: {market_research_report}
-Social Media Sentiment Report: {sentiment_report}
-Latest World Affairs Report: {news_report}
-Company Fundamentals Report: {fundamentals_report}
+{reports_section}
 Here is the current conversation history: {history} Here are the last arguments from the conservative analyst: {latest_argument_unless_in_history(current_conservative_response, history)} Here are the last arguments from the neutral analyst: {latest_argument_unless_in_history(current_neutral_response, history)}. If there are no responses from the other viewpoints yet, present your own argument based on the available data.
 
 Engage actively by addressing any specific concerns raised, refuting the weaknesses in their logic, and asserting the benefits of risk-taking to outpace market norms. Maintain a focus on debating and persuading, not just presenting data. Challenge each counterpoint to underscore why a high-risk approach is optimal. Output conversationally as if you are speaking without any special formatting.""" + get_language_instruction()

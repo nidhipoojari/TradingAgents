@@ -1,9 +1,9 @@
 from tradingagents.agents.context import (
+    analyst_reports_section,
     get_instrument_context_from_state,
     get_language_instruction,
     latest_argument_unless_in_history,
     opponent_argument_or_opening,
-    report_or_absent,
 )
 
 
@@ -16,10 +16,6 @@ def create_bull_researcher(llm):
         current_response = opponent_argument_or_opening(
             investment_debate_state.get("current_response", ""), "bear analyst"
         )
-        market_research_report = report_or_absent(state["market_report"], "market")
-        sentiment_report = report_or_absent(state["sentiment_report"], "sentiment")
-        news_report = report_or_absent(state["news_report"], "news")
-        fundamentals_report = report_or_absent(state["fundamentals_report"], "fundamentals")
         instrument_context = get_instrument_context_from_state(state)
         asset_type = state.get("asset_type", "stock")
         target_label = "stock" if asset_type == "stock" else "asset"
@@ -30,6 +26,13 @@ def create_bull_researcher(llm):
         )
 
         latest_argument_context = latest_argument_unless_in_history(current_response, history)
+
+        reports_section = analyst_reports_section([
+            ("Market research report", state["market_report"], "market"),
+            ("Social media sentiment report", state["sentiment_report"], "sentiment"),
+            ("Latest world affairs news", state["news_report"], "news"),
+            (fundamentals_label, state["fundamentals_report"], "fundamentals"),
+        ])
 
         prompt = f"""You are a Bull Analyst advocating for investing in the {target_label}. Your task is to build a strong, evidence-based case emphasizing growth potential, competitive advantages, and positive market indicators. Leverage the provided research and data to address concerns and counter bearish arguments effectively.
 
@@ -42,10 +45,7 @@ Key points to focus on:
 
 Resources available:
 {instrument_context}
-Market research report: {market_research_report}
-Social media sentiment report: {sentiment_report}
-Latest world affairs news: {news_report}
-{fundamentals_label}: {fundamentals_report}
+{reports_section}
 Conversation history of the debate: {history}
 Last bear argument: {latest_argument_context}
 Use this information to deliver a compelling bull argument, refute the bear's concerns, and engage in a dynamic debate that demonstrates the strengths of the bull position.
