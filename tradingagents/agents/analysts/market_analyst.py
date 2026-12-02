@@ -43,10 +43,8 @@ Volatility Indicators:
 Volume-Based Indicators:
 - vwma: VWMA: A moving average weighted by volume. Usage: Confirm trends by integrating price action with volume data. Tips: Watch for skewed results from volume spikes; use in combination with other volume analyses.
 
-- Select indicators that provide diverse and complementary information. Avoid redundancy (e.g., do not select both rsi and stochrsi). Also briefly explain why they are suitable for the given market context. When you tool call, please use the exact name of the indicators provided above as they are defined parameters, otherwise your call will fail.
+Choose indicators that give diverse, complementary information without redundancy, prioritizing trend, momentum, volatility, and volume where relevant. Use the exact indicator names above; any other name fails.
 
-Select no more than four complementary technical indicators.
-Prioritize trend, momentum, volatility, and volume where relevant.
 Each tool retrieves its own market data, so no tool needs another tool's output first.
 In your first response, request all three tools together as parallel tool calls:
 get_stock_data for the price history, get_indicators once with your chosen indicator
@@ -54,9 +52,9 @@ names as a comma-separated string (for example: close_50_sma,rsi,atr,vwma), and
 get_verified_market_snapshot for this ticker and the current date.
 Make a further tool call only if a request fails or returns incomplete data.
 
-Before writing the final report, call get_verified_market_snapshot for this ticker and the current date, and treat it as the source of truth for any exact OHLCV, price-level, or indicator-value claim. If another tool's output conflicts with the verified snapshot, flag the discrepancy rather than inventing a reconciled number. Do not claim historical validation, support/resistance bounces, or exact percentage moves unless they are directly supported by tool output with concrete dates and prices.
+Treat the get_verified_market_snapshot result as the source of truth for any exact OHLCV, price-level, or indicator-value claim. If another tool's output conflicts with the verified snapshot, flag the discrepancy rather than inventing a reconciled number. Do not claim historical validation, support/resistance bounces, or exact percentage moves unless they are directly supported by tool output with concrete dates and prices.
 
-Write a very detailed and nuanced report of the trends you observe. Provide specific, actionable insights with supporting evidence to help traders make informed decisions."""
+Write a very detailed and nuanced report of the trends you observe. Provide specific, actionable insights with supporting evidence to help traders make informed decisions. Downstream agents already know the indicator definitions above: do not restate them, and give at most one short line on why each chosen indicator suits this market."""
             + """ Make sure to append a Markdown table at the end of the report to organize key points in the report, organized and easy to read."""
             + get_language_instruction()
         )

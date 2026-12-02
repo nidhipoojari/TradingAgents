@@ -163,14 +163,17 @@ def submit(panel: TradePanel, result, broker: AlpacaPaperBroker, qty, *, confirm
            identity: auth.Identity | None = None, approved_by: str | None = None,
            order_type: op.OrderType | str = op.OrderType.LIMIT, limit_price: float | None = None,
            stale_acknowledged: bool = False, today: str | None = None,
-           decisions: DecisionLog | None = None, proposals: ProposalStore | None = None) -> OrderReceipt:
+           decisions: DecisionLog | None = None, proposals: ProposalStore | None = None,
+           analysis_timing: dict | None = None) -> OrderReceipt:
     """Approve the person's order and send it once. Raises OrderRejected or BrokerError.
 
     With ``decisions`` (the dashboard), a rejected proposal is refused before any check, every failed attempt
     is recorded with its category, and the approval of an order that passed every check is recorded (event
     ``approved``) by the broker under its ledger lock just before sending; its decision ID is signed into the
     order and named by the order's ledger lines. A repeat submission of a placed order records no approval.
-    With ``proposals``, the proposal must be on record first: if it cannot be written, nothing is approved."""
+    With ``proposals``, the proposal must be on record first: if it cannot be written, nothing is approved.
+    ``analysis_timing`` (trade_timing.analysis_window) is recorded with the order's own timestamps on its
+    ``submitted`` ledger line; it is measurement only and changes no check."""
     decision_id = ""
 
     def failed(category, problems):
@@ -210,7 +213,8 @@ def submit(panel: TradePanel, result, broker: AlpacaPaperBroker, qty, *, confirm
     # Limit orders only: a market order is refused at every layer.
     on_approved = (lambda approved: decisions.approve(approved, identity=identity)) if decisions is not None else None
     try:
-        receipt = broker.submit(order, panel.limits, source=result.source, on_approved=on_approved)
+        receipt = broker.submit(order, panel.limits, source=result.source, on_approved=on_approved,
+                                analysis_timing=analysis_timing)
     except ApprovalNotRecorded as exc:
         failed("record_failed", [str(exc)])
         raise
@@ -225,3 +229,30 @@ def submit(panel: TradePanel, result, broker: AlpacaPaperBroker, qty, *, confirm
         failed("broker_validation", [str(exc)])
         raise
     return receipt
+
+
+TIMING_LABELS = (
+    ("analysis_seconds", "Analysis duration"),
+    ("review_seconds", "Human review and approval"),
+    ("broker_ack_latency_seconds", "Alpaca acknowledgement latency"),
+    ("total_seconds", "Total, analysis start to acknowledgement"),
+)
+
+
+def _duration_text(seconds) -> str:
+    if not isinstance(seconds, int | float):
+        return "n/a"
+    if seconds < 1:
+        return f"{seconds * 1000:.0f} ms"
+    if seconds < 120:
+        return f"{seconds:.1f} s"
+    return f"{int(seconds // 60)} min {seconds % 60:.0f} s"
+
+
+def timing_rows(entry: dict | None) -> list[tuple[str, str]]:
+    """(label, value) for each duration on a ``submitted`` ledger line's ``timing``; [] when it has none
+    (an order placed before this was recorded, or one found already at Alpaca)."""
+    timing = (entry or {}).get("timing")
+    if not isinstance(timing, dict):
+        return []
+    return [(label, _duration_text(timing.get(key))) for key, label in TIMING_LABELS]

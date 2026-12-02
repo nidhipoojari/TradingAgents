@@ -215,6 +215,23 @@ def report_or_absent(text: str, source: str) -> str:
     return f"(No {source} report in this run: it is not available, not an empty finding.)"
 
 
+def analyst_reports_section(reports: list[tuple[str, str, str]]) -> str:
+    """The analyst reports a debater reads, one ``Label: report`` line each, absent ones named once.
+
+    ``reports`` holds ``(label, text, source)`` in prompt order. A produced report keeps its own labelled line,
+    exactly as before; the reports that were not produced share one marker line instead of a marker each, so a
+    partial-analyst run states the absence once (still not as an empty finding, #1176) rather than three times.
+    """
+    lines = [f"{label}: {text.strip()}" for label, text, _ in reports if (text or "").strip()]
+    absent = [source for _, text, source in reports if not (text or "").strip()]
+    if len(absent) == 1:
+        lines.append(report_or_absent("", absent[0]))
+    elif absent:
+        names = ", ".join(absent[:-1]) + f" or {absent[-1]}"
+        lines.append(f"(No {names} report in this run: they are not available, not empty findings.)")
+    return "\n".join(lines)
+
+
 def get_portfolio_context_from_state(state: Mapping[str, Any]) -> str:
     """Return the caller's portfolio block, or a notice that none was given.
 

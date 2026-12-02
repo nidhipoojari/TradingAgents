@@ -31,7 +31,7 @@ from cli.prompts import detect_asset_type, parse_ticker
 from tradingagents import e1_routing, run_budget, run_deadline, service
 from tradingagents.dashboard import jobs, trade
 from tradingagents.default_config import DEFAULT_CONFIG
-from tradingagents.execution import identity as auth, order_policy as op
+from tradingagents.execution import identity as auth, order_policy as op, trade_timing
 from tradingagents.execution.alpaca_paper import (
     AlpacaPaperBroker,
     BrokerError,
@@ -337,7 +337,7 @@ def results(job):
     with tabs[5]:
         _metrics(result)
     with tabs[6]:
-        paper_trade(result)
+        paper_trade(result, trade_timing.analysis_window(job.started_at, job.finished_at))
 
 
 def _analysts(result):
@@ -459,7 +459,7 @@ def _metrics(result):
 # paper_trade draws the trade panel in order: account metrics, then (unless the order was already sent,
 # the proposal is not allowed, or it was rejected) the order form and its Reject / Submit buttons.
 # Each step is its own helper so that every function stays small (lizard CCN <= 10).
-def paper_trade(result):
+def paper_trade(result, analysis_timing=None):
     loaded = _load_trade_panel(result)
     if loaded is None:
         return
@@ -478,7 +478,7 @@ def paper_trade(result):
     if identity is None and auth.auth_required():
         st.info("Sign in (sidebar) to approve or reject a paper order.")
     order = _order_form(panel, result, decisions, identity)
-    _order_buttons(panel, result, broker, decisions, identity, order)
+    _order_buttons(panel, result, broker, decisions, identity, order, analysis_timing)
 
 
 def _load_trade_panel(result):
@@ -517,7 +517,23 @@ def _show_sent_order(panel) -> bool:
         sent = (f"{sent.get('side')} {sent.get('qty')} {sent.get('symbol')}, "
                 f"order {sent.get('order_id')}, status {sent.get('status')}")
     st.success(f"This run's paper order was placed: {sent}. One order per analysis run.")
+    _show_trade_timing(panel.already_submitted)
     return True
+
+
+def _show_trade_timing(entry) -> None:
+    """The order's end-to-end timing, as recorded on its ledger line (trade_timing)."""
+    rows = trade.timing_rows(entry)
+    if not rows:
+        return
+    st.markdown("**Paper trade timing**")
+    cols = st.columns(len(rows))
+    for col, (label, value) in zip(cols, rows, strict=True):
+        col.metric(label, value)
+    timing = entry["timing"]
+    st.caption(" · ".join(f"{name.replace('_', ' ')} {timing.get(name) or 'n/a'}"
+                          for name in trade_timing.TIMESTAMPS)
+               + f" (UTC, this machine's clock). Saved with run {entry.get('run_id')} in the order ledger.")
 
 
 def _show_rejection(panel, result, decisions, identity) -> bool:
@@ -574,7 +590,7 @@ def _order_form(panel, result, decisions, identity) -> dict:
             "confirmed": confirmed, "check": check, "password": password}
 
 
-def _order_buttons(panel, result, broker, decisions, identity, order) -> None:
+def _order_buttons(panel, result, broker, decisions, identity, order, analysis_timing=None) -> None:
     submit_col, reject_col = st.columns(2)
     if reject_col.button("Reject trade proposal", key=f"reject-{panel.client_order_id}",
                          disabled=identity is None and auth.auth_required(),
@@ -586,10 +602,10 @@ def _order_buttons(panel, result, broker, decisions, identity, order) -> None:
     if submit_col.button("Submit paper order", type="primary",
                          disabled=not order["check"].can_submit or not order["password"],
                          key=f"submit-{panel.client_order_id}"):
-        _submit_order(panel, result, broker, decisions, identity, order)
+        _submit_order(panel, result, broker, decisions, identity, order, analysis_timing)
 
 
-def _submit_order(panel, result, broker, decisions, identity, order) -> None:
+def _submit_order(panel, result, broker, decisions, identity, order, analysis_timing=None) -> None:
     """Re-check the password, then send the approved order; any refusal is shown and nothing is sent."""
     qty, limit_price = order["qty"], order["limit_price"]
     try:
@@ -603,7 +619,7 @@ def _submit_order(panel, result, broker, decisions, identity, order) -> None:
         receipt = trade.submit(panel, result, broker, qty, confirmed=order["confirmed"], identity=identity,
                                order_type=order["kind"], limit_price=limit_price,
                                stale_acknowledged=order["stale_ack"], decisions=decisions,
-                               proposals=_proposals())
+                               proposals=_proposals(), analysis_timing=analysis_timing)
     except auth.AuthError as exc:
         st.error(f"Not sent: {exc}")
     except op.OrderRejected as exc:
@@ -633,6 +649,23 @@ def main():
     sign_in_panel()
     st.title("TradingAgents")
     st.caption("Multi-agent stock research with human-approved Alpaca paper trading. No real money is used.")
+
+    # Restore a completed analysis from this server's in-memory registry.
+    completed_jobs = {
+        run_id: saved_job
+        for run_id, saved_job in _job_registry().items()
+        if saved_job.status == "done" and saved_job.result is not None
+    }
+    if completed_jobs:
+        st.subheader("Restore previous analysis")
+        selected_run = st.selectbox(
+            "Completed analysis",
+            options=list(reversed(completed_jobs)),
+            key="restore_run_selection",
+        )
+        if st.button("Load saved analysis"):
+            st.session_state["job_id"] = selected_run
+            st.rerun()
 
     job = _current_job()
     running = job is not None and job.running

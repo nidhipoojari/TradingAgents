@@ -1,10 +1,10 @@
 from tradingagents.agents.context import (
+    analyst_reports_section,
     get_instrument_context_from_state,
     get_language_instruction,
     get_portfolio_context_from_state,
     latest_argument_unless_in_history,
     opponent_argument_or_opening,
-    report_or_absent,
 )
 
 
@@ -21,14 +21,17 @@ def create_conservative_debator(llm):
             risk_debate_state.get("current_neutral_response", ""), "neutral analyst"
         )
 
-        market_research_report = report_or_absent(state["market_report"], "market")
-        sentiment_report = report_or_absent(state["sentiment_report"], "sentiment")
-        news_report = report_or_absent(state["news_report"], "news")
-        fundamentals_report = report_or_absent(state["fundamentals_report"], "fundamentals")
         instrument_context = get_instrument_context_from_state(state)
         portfolio_context = get_portfolio_context_from_state(state)
 
         trader_decision = state["trader_investment_plan"]
+
+        reports_section = analyst_reports_section([
+            ("Market Research Report", state["market_report"], "market"),
+            ("Social Media Sentiment Report", state["sentiment_report"], "sentiment"),
+            ("Latest World Affairs Report", state["news_report"], "news"),
+            ("Company Fundamentals Report", state["fundamentals_report"], "fundamentals"),
+        ])
 
         prompt = f"""As the Conservative Risk Analyst, your primary objective is to protect assets, minimize volatility, and ensure steady, reliable growth. You prioritize stability, security, and risk mitigation, carefully assessing potential losses, economic downturns, and market volatility. When evaluating the trader's decision or plan, critically examine high-risk elements, pointing out where the decision may expose the firm to undue risk and where more cautious alternatives could secure long-term gains. Here is the trader's decision:
 
@@ -38,10 +41,7 @@ Your task is to actively counter the arguments of the Aggressive and Neutral Ana
 
 {instrument_context}
 {portfolio_context}
-Market Research Report: {market_research_report}
-Social Media Sentiment Report: {sentiment_report}
-Latest World Affairs Report: {news_report}
-Company Fundamentals Report: {fundamentals_report}
+{reports_section}
 Here is the current conversation history: {history} Here is the last response from the aggressive analyst: {latest_argument_unless_in_history(current_aggressive_response, history)} Here is the last response from the neutral analyst: {latest_argument_unless_in_history(current_neutral_response, history)}. If there are no responses from the other viewpoints yet, present your own argument based on the available data.
 
 Engage by questioning their optimism and emphasizing the potential downsides they may have overlooked. Address each of their counterpoints to showcase why a conservative stance is ultimately the safest path for the firm's assets. Focus on debating and critiquing their arguments to demonstrate the strength of a low-risk strategy over their approaches. Output conversationally as if you are speaking without any special formatting.""" + get_language_instruction()
