@@ -387,13 +387,13 @@ def test_a_cancel_before_the_deadline_stays_a_cancel(worker_env):
 
     from tradingagents import worker
 
-    worker.prewarm(setup="tests.worker_fakes:hung_market_call")      # so the cancel lands mid-call
+    # Prepare a verified, ready worker before starting the deadline.
+    # WorkerPool.take retries/replaces a worker that fails startup.
     pool = worker.pool_for("tests.worker_fakes:hung_market_call")
-    for _ in range(300):
-        if pool._ready is not None:
-            break
-        time.sleep(0.05)
-    assert pool._ready is not None and pool._ready.wait_ready(60)
+    ready_worker = pool.take(ready_timeout=60)
+    with pool._lock:
+        assert pool._ready is None
+        pool._ready = ready_worker
     from tests.test_worker import _wait
 
     cancel = threading.Event()
