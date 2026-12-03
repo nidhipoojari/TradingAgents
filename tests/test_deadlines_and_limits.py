@@ -259,8 +259,8 @@ def _openai_like(monkeypatch, status):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("provider, key, primary, backup", [
-    ("openai", "OPENAI_API_KEY", "gpt-4.1-mini", "gpt-4.1-nano"),
-    ("anthropic", "ANTHROPIC_API_KEY", "claude-haiku-4-5", "claude-sonnet-4-5"),
+    ("openai", "OPENAI_API_KEY", "gpt-6-luna", "gpt-5.6-luna"),
+    ("anthropic", "ANTHROPIC_API_KEY", "claude-haiku-4-5", "claude-sonnet-5"),
 ])
 @pytest.mark.parametrize("status", [503, 429])
 def test_openai_and_anthropic_retries_are_bounded_and_counted(tmp_path, monkeypatch, provider, key, primary,
@@ -299,8 +299,8 @@ def test_an_unobservable_provider_reports_retries_as_unavailable():
 
 @pytest.mark.unit
 def test_the_cli_keeps_its_raw_retry_setting():
-    config = dict(service.config_for_source("cli"), llm_provider="openai", quick_think_llm="a",
-                  quick_fallback_llm="b", llm_backup_max_retries=5, results_dir="/tmp/x")
+    config = dict(service.config_for_source("cli"), llm_provider="openai", quick_think_llm="gpt-6-luna",
+                  quick_fallback_llm="gpt-5.6-luna", llm_backup_max_retries=5, results_dir="/tmp/x")
     assert e1_routing.build_model(config, "quick").fallbacks[0].max_retries == 5
 
 
@@ -440,7 +440,7 @@ def test_an_sdk_retry_that_recovers_is_a_success_not_a_failure(tmp_path, monkeyp
             return httpx2.Response(status, json={"error": {"message": "overloaded"}}, request=request)
         # langchain-openai 1.8 calls the Responses API (/v1/responses), so answer in that format.
         return httpx2.Response(200, request=request, json={
-            "id": "resp_1", "object": "response", "created_at": 0, "status": "completed", "model": "gpt-4.1-nano",
+            "id": "resp_1", "object": "response", "created_at": 0, "status": "completed", "model": "gpt-5.6-luna",
             "output": [{"type": "message", "id": "msg_1", "status": "completed", "role": "assistant",
                         "content": [{"type": "output_text", "text": "ok", "annotations": []}]}],
             "parallel_tool_calls": True, "tool_choice": "auto", "tools": [],
@@ -449,7 +449,7 @@ def test_an_sdk_retry_that_recovers_is_a_success_not_a_failure(tmp_path, monkeyp
 
     monkeypatch.setattr(httpx2.Client, "send", send)
     config = service.config_for_source("dashboard")
-    config.update(llm_provider="openai", quick_think_llm="gpt-4.1-mini", quick_fallback_llm="gpt-4.1-nano",
+    config.update(llm_provider="openai", quick_think_llm="gpt-6-luna", quick_fallback_llm="gpt-5.6-luna",
                   results_dir=str(tmp_path))
     e3 = E3MetricsCallback()
     with service._observe_sdk_retries() as retries:
