@@ -123,35 +123,43 @@ def _portable_messages(messages) -> tuple:
 
 
 # ------------------------------------------------------------------ the child
-def _child(conn, setup: str | None) -> None:
-    """Child process: import everything, report ready, take one request, run it, report back."""
-    send_lock = threading.Lock()
+class _Sender:
+    """Sends one message to the parent; thread-safe, and silent once the pipe is gone."""
 
-    def send(*payload):
-        with send_lock, contextlib.suppress(BrokenPipeError, OSError):
-            conn.send(payload)
+    def __init__(self, conn):
+        self.conn = conn
+        self.lock = threading.Lock()
 
-    began = time.perf_counter()
+    def __call__(self, *payload):
+        with self.lock, contextlib.suppress(BrokenPipeError, OSError):
+            self.conn.send(payload)
+
+
+def _child_startup(setup: str | None, send) -> bool:
+    """Import everything the run needs (and the tests' offline fakes); report a failure and return False."""
     try:
         if setup:                               # tests: install offline fakes inside the child
             module, _, function = setup.partition(":")
             import importlib
 
             getattr(importlib.import_module(module), function)()
-        from langchain_core.callbacks import BaseCallbackHandler
+        from langchain_core.callbacks import BaseCallbackHandler  # noqa: F401 - the call recorder's base
 
         from tradingagents.graph import trading_graph  # noqa: F401 - warm the imports; builds no model
     except BaseException as exc:  # noqa: BLE001
         send("startup_error", f"{type(exc).__name__}: {exc}"[:500])
-        return
-    send("ready", os.getpid(), round(time.perf_counter() - began, 3))
+        return False
+    return True
 
+
+def _receive_request(conn):
+    """The one request this worker runs, with the parent's environment adopted; None when there is none."""
     try:
         message = conn.recv()
     except (EOFError, OSError):             # a warm worker closed before it got a request
-        return
+        return None
     if message[0] != "run":
-        return
+        return None
     request, environment = message[1], message[2]
     if request.deadline is not None:        # the parent sent its elapsed time; count on this process's clock
         request = replace(request, deadline=request.deadline.adopted())
@@ -159,76 +167,16 @@ def _child(conn, setup: str | None) -> None:
     # it is now (E3/Langfuse switches, keys, paths), so it matches a freshly spawned one.
     os.environ.clear()
     os.environ.update(environment)
-    cancel = threading.Event()
-    finished = threading.Event()
+    return request
 
-    # Checkpoints: this run's E2 counters and tool calls, sent after every tool call and with every
-    # heartbeat, so a parent whose worker dies or hangs still knows the latest confirmed counts.
-    from tradingagents import e2_cache
 
-    config = request.config or {}
-    e2_on = bool(config.get("e2_cache_enabled", False) or e2_cache.is_enabled())
-    e2_baseline = e2_cache.stats_snapshot()
-    rows_baseline = e2_cache.row_count(config.get("data_cache_dir")) if e2_on else None
-    tools = {"started": 0, "finished": 0, "failed": 0, "seq": 0}
-    tools_lock = threading.Lock()
-    # Checkpoints come from two threads (after a tool call, and with each heartbeat). One lock over
-    # the whole snapshot-and-send keeps them in order: without it, a heartbeat snapshot taken before
-    # a tool's E2 miss could be sent after the tool's newer checkpoint and replace it in the parent.
-    checkpoint_lock = threading.Lock()
+def _call_recorder(child: _ChildRun):
+    """A callback that streams each model call to the parent, so a terminated run can still be accounted for."""
+    from langchain_core.callbacks import BaseCallbackHandler
 
-    def checkpoint():
-        with checkpoint_lock:
-            with tools_lock:
-                tools["seq"] += 1
-                snapshot = {"seq": tools["seq"], "at": time.time(), "tool_calls_started": tools["started"],
-                            "tool_calls_finished": tools["finished"], "tool_calls_failed": tools["failed"]}
-            if e2_on:
-                now = e2_cache.stats_snapshot()
-                counts = {key: now[key] - e2_baseline.get(key, 0) for key in ("hits", "misses", "skipped")}
-                rows = e2_cache.row_count(config.get("data_cache_dir"))
-                counts["saved_entries"] = (rows - rows_baseline
-                                           if rows is not None and rows_baseline is not None else None)
-                snapshot["e2_cache"] = counts
-            else:
-                snapshot["e2_cache"] = None
-            send("checkpoint", snapshot)
-
-    def heartbeat():
-        while not finished.wait(HEARTBEAT_INTERVAL):
-            send("heartbeat")
-            with contextlib.suppress(Exception):
-                checkpoint()
-
-    def flush_now(timeout: float):
-        """On cancel: export the traces of the calls completed so far, before any termination."""
-        if (os.environ.get("E3_TRACE_ENABLED") or "").lower() not in {"1", "true", "yes"}:
-            return
-        try:
-            from langfuse import get_client
-
-            status = bounded_flush(get_client(), timeout)
-        except Exception as exc:  # noqa: BLE001
-            status = f"failed: {type(exc).__name__}"
-        send("flushed", status)
-
-    def listen():
-        while True:
-            try:
-                incoming = conn.recv()
-            except (EOFError, OSError):
-                return
-            if incoming and incoming[0] == "cancel":
-                cancel.set()
-                grace = incoming[1] if len(incoming) > 1 else DEFAULT_GRACE_SECONDS
-                threading.Thread(target=flush_now, args=(max(0.5, grace * 0.5),), daemon=True).start()
-
-    threading.Thread(target=listen, daemon=True).start()
-    threading.Thread(target=heartbeat, daemon=True).start()
+    send = child.send
 
     class CallRecorder(BaseCallbackHandler):
-        """Streams each model call to the parent, so a terminated run can still be accounted for."""
-
         def _start(self, run_id, metadata, parent_run_id=None):
             meta = metadata or {}
             # The step key: a primary call and its E1 backup share their parent run (with_fallbacks).
@@ -257,44 +205,143 @@ def _child(conn, setup: str | None) -> None:
                  service.sanitize_error(f"{type(error).__name__}: {error}", 300))
 
         def on_tool_start(self, serialized, input_str, **kwargs):
-            with tools_lock:
-                tools["started"] += 1
+            child.count_tool(started=1)
 
         def on_tool_end(self, output, **kwargs):
-            with tools_lock:
-                tools["finished"] += 1
-            checkpoint()
+            child.count_tool(finished=1)
 
         def on_tool_error(self, error, **kwargs):
-            with tools_lock:
-                tools["finished"] += 1
-                tools["failed"] += 1
-            checkpoint()
+            child.count_tool(finished=1, failed=1)
 
-    def on_event(event):
-        if event.kind in ("budget", "deadline"):    # a limit tripped: the parent starts its grace timer
-            send(event.kind, dict(event.state or {}))
+    return CallRecorder()
+
+
+class _ChildRun:
+    """The child's side of one run: checkpoints, heartbeats, the cancel listener and the analysis itself."""
+
+    def __init__(self, conn, send, request):
+        from tradingagents import e2_cache
+
+        self.conn, self.send, self.request = conn, send, request
+        self.cancel = threading.Event()
+        self.finished = threading.Event()
+        # Checkpoints: this run's E2 counters and tool calls, sent after every tool call and with every
+        # heartbeat, so a parent whose worker dies or hangs still knows the latest confirmed counts.
+        self.config = request.config or {}
+        self.e2_on = bool(self.config.get("e2_cache_enabled", False) or e2_cache.is_enabled())
+        self.e2_baseline = e2_cache.stats_snapshot()
+        self.rows_baseline = e2_cache.row_count(self.config.get("data_cache_dir")) if self.e2_on else None
+        self.tools = {"started": 0, "finished": 0, "failed": 0, "seq": 0}
+        self.tools_lock = threading.Lock()
+        # Checkpoints come from two threads (after a tool call, and with each heartbeat). One lock over
+        # the whole snapshot-and-send keeps them in order: without it, a heartbeat snapshot taken before
+        # a tool's E2 miss could be sent after the tool's newer checkpoint and replace it in the parent.
+        self.checkpoint_lock = threading.Lock()
+
+    def count_tool(self, *, started: int = 0, finished: int = 0, failed: int = 0) -> None:
+        with self.tools_lock:
+            self.tools["started"] += started
+            self.tools["finished"] += finished
+            self.tools["failed"] += failed
+        if finished:
+            self.checkpoint()
+
+    def _e2_counts(self) -> dict | None:
+        from tradingagents import e2_cache
+
+        if not self.e2_on:
+            return None
+        now = e2_cache.stats_snapshot()
+        counts = {key: now[key] - self.e2_baseline.get(key, 0) for key in ("hits", "misses", "skipped")}
+        rows = e2_cache.row_count(self.config.get("data_cache_dir"))
+        counts["saved_entries"] = (rows - self.rows_baseline
+                                   if rows is not None and self.rows_baseline is not None else None)
+        return counts
+
+    def checkpoint(self) -> None:
+        with self.checkpoint_lock:
+            with self.tools_lock:
+                tools = self.tools
+                tools["seq"] += 1
+                snapshot = {"seq": tools["seq"], "at": time.time(), "tool_calls_started": tools["started"],
+                            "tool_calls_finished": tools["finished"], "tool_calls_failed": tools["failed"]}
+            snapshot["e2_cache"] = self._e2_counts()
+            self.send("checkpoint", snapshot)
+
+    def heartbeat(self) -> None:
+        while not self.finished.wait(HEARTBEAT_INTERVAL):
+            self.send("heartbeat")
+            with contextlib.suppress(Exception):
+                self.checkpoint()
+
+    def flush_now(self, timeout: float) -> None:
+        """On cancel: export the traces of the calls completed so far, before any termination."""
+        if (os.environ.get("E3_TRACE_ENABLED") or "").lower() not in {"1", "true", "yes"}:
             return
-        send("event", event.kind, event.progress, event.resuming, _portable_messages(event.messages))
+        try:
+            from langfuse import get_client
 
-    try:
-        result = service.run_analysis(request, on_event=on_event, cancel=cancel, extra_callbacks=[CallRecorder()])
-        state = {k: v for k, v in result.final_state.items() if k != "messages"}
-        send("result", replace(result, final_state=state, graph=None, e3=None))
-    except service.AnalysisCancelled as exc:
-        send("cancelled", {"stage": exc.stage, "in_flight": exc.in_flight_model_calls,
-                           "prevented": exc.prevented_calls, "released_after": exc.released_after_seconds,
-                           "message": str(exc), "budget": getattr(exc, "budget", None),
-                           "deadline": getattr(exc, "deadline", None),
-                           "record": getattr(exc, "analysis_failure", None)})
-    except BaseException as exc:  # noqa: BLE001 - reported to the parent, which re-raises it
-        # With what the run recorded before failing (service._record_failure), for the parent's caller.
-        send("error", type(exc).__name__, service.sanitize_error(str(exc), 2000),
-             getattr(exc, "analysis_failure", None))
-    finally:
-        finished.set()
-        with contextlib.suppress(OSError):
-            conn.close()
+            status = bounded_flush(get_client(), timeout)
+        except Exception as exc:  # noqa: BLE001
+            status = f"failed: {type(exc).__name__}"
+        self.send("flushed", status)
+
+    def listen(self) -> None:
+        while True:
+            try:
+                incoming = self.conn.recv()
+            except (EOFError, OSError):
+                return
+            if incoming and incoming[0] == "cancel":
+                self.cancel.set()
+                grace = incoming[1] if len(incoming) > 1 else DEFAULT_GRACE_SECONDS
+                threading.Thread(target=self.flush_now, args=(max(0.5, grace * 0.5),), daemon=True).start()
+
+    def on_event(self, event) -> None:
+        if event.kind in ("budget", "deadline"):    # a limit tripped: the parent starts its grace timer
+            self.send(event.kind, dict(event.state or {}))
+            return
+        self.send("event", event.kind, event.progress, event.resuming, _portable_messages(event.messages))
+
+    def run(self) -> None:
+        threading.Thread(target=self.listen, daemon=True).start()
+        threading.Thread(target=self.heartbeat, daemon=True).start()
+        try:
+            result = service.run_analysis(self.request, on_event=self.on_event, cancel=self.cancel,
+                                          extra_callbacks=[_call_recorder(self)])
+            state = {k: v for k, v in result.final_state.items() if k != "messages"}
+            self.send("result", replace(result, final_state=state, graph=None, e3=None))
+        except service.AnalysisCancelled as exc:
+            self.send("cancelled", _cancelled_payload(exc))
+        except BaseException as exc:  # noqa: BLE001 - reported to the parent, which re-raises it
+            # With what the run recorded before failing (service._record_failure), for the parent's caller.
+            self.send("error", type(exc).__name__, service.sanitize_error(str(exc), 2000),
+                      getattr(exc, "analysis_failure", None))
+        finally:
+            self.finished.set()
+            with contextlib.suppress(OSError):
+                self.conn.close()
+
+
+def _cancelled_payload(exc) -> dict:
+    return {"stage": exc.stage, "in_flight": exc.in_flight_model_calls,
+            "prevented": exc.prevented_calls, "released_after": exc.released_after_seconds,
+            "message": str(exc), "budget": getattr(exc, "budget", None),
+            "deadline": getattr(exc, "deadline", None),
+            "record": getattr(exc, "analysis_failure", None)}
+
+
+def _child(conn, setup: str | None) -> None:
+    """Child process: import everything, report ready, take one request, run it, report back."""
+    send = _Sender(conn)
+    began = time.perf_counter()
+    if not _child_startup(setup, send):
+        return
+    send("ready", os.getpid(), round(time.perf_counter() - began, 3))
+    request = _receive_request(conn)
+    if request is None:
+        return
+    _ChildRun(conn, send, request).run()
 
 
 # ------------------------------------------------------------------ the parent
