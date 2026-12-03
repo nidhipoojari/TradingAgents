@@ -1,0 +1,2 @@
+# Raw tool output kept byte-for-byte as evidence (pytest, Lizard, CLOC logs): exempt from whitespace checks.
+* -whitespace

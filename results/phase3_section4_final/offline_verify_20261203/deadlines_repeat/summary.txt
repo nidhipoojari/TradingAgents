@@ -1,0 +1,14 @@
+new run 1: 22 passed in 80.54s (0:01:20)
+new run 2: 22 passed in 83.56s (0:01:23)
+new run 3: 22 passed in 79.91s (0:01:19)
+new run 4: 22 passed in 78.63s (0:01:18)
+new run 5: 22 passed in 86.49s (0:01:26)
+new run 6: 22 passed in 75.29s (0:01:15)
+old run 1: 22 passed in 78.20s (0:01:18)
+old run 2: 22 passed in 79.44s (0:01:19)
+old run 3: 22 passed in 87.89s (0:01:27)
+old run 4: 22 passed in 66.53s (0:01:06)
+old run 5: 22 passed in 69.19s (0:01:09)
+old run 6: 22 passed in 83.25s (0:01:23)
+
+[exited with code 0]

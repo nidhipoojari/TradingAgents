@@ -14,14 +14,13 @@ import threading
 import time
 import types
 
-import pandas as pd
-
 # Module level, not inside _scripted: with_fallbacks (E1 with a backup model) evaluates the
 # ``-> Runnable`` annotation of bind_tools, and Python 3.14 resolves it in these globals.
 from langchain_core.runnables import Runnable
 
 
 def _offline_vendors() -> None:
+    import pandas as pd
     from langchain_core.callbacks import BaseCallbackHandler
 
     from tradingagents.agents import context
@@ -123,13 +122,17 @@ def hang_at_startup() -> None:
 
 
 def hang_first_startup() -> None:
-    """The first worker to start hangs; later ones start normally (recovery)."""
+    """Hang the first worker; let replacements start."""
     marker = os.environ["WORKER_FAKE_MARKER"]
-    if not os.path.exists(marker):
-        with open(marker, "w") as handle:
-            handle.write("hung once\n")
-        threading.Event().wait()
-    scripted()
+    try:
+        fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        scripted()
+        return
+
+    with os.fdopen(fd, "w") as handle:
+        handle.write("hung once\n")
+    threading.Event().wait()
 
 
 def crash_at_startup() -> None:
@@ -248,34 +251,54 @@ def freeze_after_two_calls() -> None:
 
 
 # ------------------------------------------------------------------ latency replay (benchmarks)
-def replay() -> None:
-    """Scripted models that answer with the per-call latencies of a saved real run.
+def _replay_maybe_fail(settings, role, state, lock):
+    """Simulate provider hangs and configured 503 failures."""
+    behaviour = settings.get(role, "ok")
+    if behaviour == "hang":
+        threading.Event().wait()
+    if behaviour != "503":
+        return
 
-    REPLAY_PROFILE names a JSON file: ``latencies`` (seconds per successful call, in order),
-    ``market_tool_rounds`` (1: all tools in one round, as the 10-call runs; 3: one tool per round, as the
-    12-call runs), ``data_seconds_per_tool`` (vendor delay; an E2 cache hit skips it), and optionally
-    ``main`` / ``backup`` behaviour ("ok", "503", "hang") with ``main_fail_seconds`` /
-    ``backup_fail_seconds`` and ``main_fail_calls`` / ``backup_fail_calls`` (only the first N calls fail;
-    omitted: every call). Models named in ``backup_name`` play the backup.
-    """
-    import json
+    with lock:
+        failures = state.setdefault(f"{role}_failures", 0)
+        limit = settings.get(f"{role}_fail_calls")
+        failing = limit is None or failures < int(limit)
+        if failing:
+            state[f"{role}_failures"] = failures + 1
 
+    if failing:
+        time.sleep(float(settings.get(f"{role}_fail_seconds", 0)))
+        raise RuntimeError("503 UNAVAILABLE: model overloaded (replay)")
+
+
+def _replay_response(messages, tools, settings, args, text):
+    """Return a scripted tool call or final answer."""
     from langchain_core.messages import AIMessage
     from langchain_core.outputs import ChatGeneration, ChatResult
 
-    from tests.test_graph_end_to_end import ARGS, TEXT, _Client
-    from tradingagents import e1_routing
+    usage = {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120}
+    rounds = int(settings.get("market_tool_rounds", 1))
+    calls = []
+
+    if tools:
+        done = sum(1 for m in messages if getattr(m, "tool_calls", None))
+        if done < rounds:
+            selected = list(tools) if rounds == 1 else [tools[done % len(tools)]]
+            calls = [
+                {"name": t.name, "id": f"call_{done}_{n}",
+                 "args": {k: v for k, v in args.items()
+                          if k in t.tool_call_schema.model_json_schema()["properties"]}}
+                for n, t in enumerate(selected)
+            ]
+
+    content = "" if calls else text
+    message = AIMessage(content=content, tool_calls=calls, usage_metadata=usage)
+    return ChatResult(generations=[ChatGeneration(message=message)])
+
+
+def _replay_install_vendors(profile):
+    """Install offline vendors with replayed data latency."""
     from tradingagents.dataflows import router
-
-    # Read on first use, not at start-up: a warm spare starts before the next scenario sets
-    # REPLAY_PROFILE, and adopts the request's environment only when it takes the request.
-    loaded: dict = {}
-
-    def profile() -> dict:
-        if not loaded:
-            with open(os.environ["REPLAY_PROFILE"], encoding="utf-8") as handle:
-                loaded.update(json.load(handle))
-        return loaded
 
     _offline_vendors()
 
@@ -286,8 +309,31 @@ def replay() -> None:
     for method, vendors in router.VENDOR_METHODS.items():
         for name in list(vendors):
             vendors[name] = lambda *a, _m=method, **k: vendor(*a, _method=_m, **k)
+
+
+def replay() -> None:
+    """Install latency-replay models and offline vendors.
+
+    REPLAY_PROFILE supplies latencies, market_tool_rounds, data_seconds_per_tool,
+    main/backup behavior, failure durations, failure counts, and backup_name.
+    Profiles load on first use so warm workers receive the current scenario.
+    """
+    import json
+
+    from tests.test_graph_end_to_end import ARGS, TEXT, _Client
+    from tradingagents import e1_routing
+
+    loaded = {}
     state = {"i": 0}
     lock = threading.Lock()
+
+    def profile():
+        if not loaded:
+            with open(os.environ["REPLAY_PROFILE"], encoding="utf-8") as handle:
+                loaded.update(json.load(handle))
+        return loaded
+
+    _replay_install_vendors(profile)
     base = type(_scripted())
 
     class Replay(base):
@@ -295,38 +341,23 @@ def replay() -> None:
 
         def _generate(self, messages, stop=None, run_manager=None, **kwargs):
             settings = profile()
-            latencies, rounds = settings["latencies"], int(settings.get("market_tool_rounds", 1))
-            behaviour = settings.get(self.role, "ok")
-            if behaviour == "hang":
-                threading.Event().wait()
-            if behaviour == "503":
-                with lock:
-                    failures = state.setdefault(f"{self.role}_failures", 0)
-                    limit = settings.get(f"{self.role}_fail_calls")      # None: every call fails
-                    failing = limit is None or failures < int(limit)
-                    if failing:
-                        state[f"{self.role}_failures"] = failures + 1
-                if failing:
-                    time.sleep(float(settings.get(f"{self.role}_fail_seconds", 0)))
-                    raise RuntimeError("503 UNAVAILABLE: model overloaded (replay)")
+            latencies = settings["latencies"]
+            _replay_maybe_fail(settings, self.role, state, lock)
+
             with lock:
                 i = state["i"]
                 state["i"] += 1
-            time.sleep(latencies[min(i, len(latencies) - 1)])
-            usage = {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120}
-            if self.tools:
-                done = sum(1 for m in messages if getattr(m, "tool_calls", None))
-                if done < rounds:
-                    tools = list(self.tools) if rounds == 1 else [self.tools[done % len(self.tools)]]
-                    calls = [{"name": t.name, "id": f"call_{done}_{n}",
-                              "args": {k: v for k, v in ARGS.items()
-                                       if k in t.tool_call_schema.model_json_schema()["properties"]}}
-                             for n, t in enumerate(tools)]
-                    return ChatResult(generations=[ChatGeneration(message=AIMessage(
-                        content="", tool_calls=calls, usage_metadata=usage))])
-            return ChatResult(generations=[ChatGeneration(message=AIMessage(content=TEXT, usage_metadata=usage))])
 
-    main, backup = Replay(model_name="replay-main"), Replay(model_name="replay-backup", role="backup")
-    e1_routing.create_tier_client = lambda cfg, tier, **k: _Client(
-        (backup if cfg[f"{tier}_think_llm"] == profile().get("backup_name", "replay-backup") else main).model_copy(
-            update={"callbacks": k.get("callbacks")}))
+            time.sleep(latencies[min(i, len(latencies) - 1)])
+            return _replay_response(messages, self.tools, settings, ARGS, TEXT)
+
+    main = Replay(model_name="replay-main")
+    backup = Replay(model_name="replay-backup", role="backup")
+
+    def create_client(cfg, tier, **kwargs):
+        backup_name = profile().get("backup_name", "replay-backup")
+        selected = backup if cfg[f"{tier}_think_llm"] == backup_name else main
+        return _Client(selected.model_copy(
+            update={"callbacks": kwargs.get("callbacks")}))
+
+    e1_routing.create_tier_client = create_client

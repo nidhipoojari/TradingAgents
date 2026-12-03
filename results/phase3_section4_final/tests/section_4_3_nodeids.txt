@@ -1,0 +1,44 @@
+# Section 4.3: the 12 error scenarios and the tests that check each (one node ID per line; '#' = scenario).
+# 1 Invalid ticker
+tests/test_dashboard_input_errors.py::test_a_bad_ticker_is_refused_with_a_message
+tests/test_analysis_service.py::test_a_bad_request_is_refused_before_any_work
+tests/test_no_data_handling.py::TestRouteToVendorSentinel::test_no_data_from_all_vendors_returns_sentinel
+# 2 Future or invalid date
+tests/test_analysis_service.py::test_a_future_date_is_refused
+tests/test_mcp_server.py::test_a_bad_request_is_refused
+# 3 Gemini 429 / quota exhaustion
+tests/test_analysis_service.py::test_e1_backup_model_answers_through_the_service
+tests/test_e1_quota_and_providers.py::test_non_overloads_are_not_classified_and_get_their_own_category
+tests/test_section4_1_integration.py::test_f2_get_run_metrics_matches_the_records_of_a_cold_and_a_warm_run
+# 4 Network unavailable
+tests/test_analysis_service.py::test_network_down_on_both_models_fails_cleanly_as_network_unavailable
+tests/test_e1_quota_and_providers.py::test_an_unreachable_provider_is_network_unavailable_with_a_hint
+tests/test_e1_quota_and_providers.py::test_network_errors_do_not_hide_more_specific_categories
+tests/test_e2_cache.py::test_today_and_errors_are_never_cached
+# 5 Missing Alpaca credentials
+tests/test_dashboard_logic.py::test_the_page_renders_without_an_alpaca_account
+tests/test_alpaca_paper.py::test_no_ledger_means_no_order
+tests/test_alpaca_paper.py::test_configuration_must_be_paper_only
+# 6 Alpaca order rejection (mocked broker)
+tests/test_trade_rejection.py::test_an_alpaca_refusal_is_recorded_in_both_logs_without_secrets
+# 7 Market closed
+tests/test_limit_orders_and_identity.py::test_market_orders_are_refused_at_every_layer
+tests/test_limit_orders_and_identity.py::test_a_limit_order_is_allowed_while_the_market_is_closed
+tests/test_limit_orders_and_identity.py::test_a_limit_order_placed_after_hours_waits_for_the_open
+# 8 Order exceeding maximum size
+tests/test_alpaca_paper.py::test_a_caller_cannot_raise_the_configured_cap
+tests/test_alpaca_paper.py::test_the_cap_is_read_at_submission
+tests/test_alpaca_paper.py::test_a_broken_cap_setting_sends_nothing
+# 9 User rejects a trade
+tests/test_trade_rejection.py::test_a_rejection_is_recorded_persistently_and_never_reaches_alpaca
+# 10 Invalid MCP input
+tests/test_mcp_error_labels.py::test_bad_arguments_are_still_an_invalid_request
+tests/test_mcp_server.py::test_a_bad_request_is_refused
+# 11 MCP rate limit exceeded
+tests/test_mcp_server.py::test_analyses_over_the_hourly_limit_are_refused_before_any_model_call
+tests/test_mcp_server.py::test_the_rate_window_frees_a_slot_after_an_hour
+tests/test_mcp_server.py::test_a_busy_server_refuses_at_once
+# 12 Langfuse not configured
+tests/test_common_errors.py::test_e3_without_langfuse_says_how_to_install_it
+tests/test_e3_cost_reporting.py::test_tracing_off_is_unavailable
+tests/test_analysis_service.py::test_a_service_run_reaches_a_recorded_decision

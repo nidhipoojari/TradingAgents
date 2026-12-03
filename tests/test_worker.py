@@ -178,6 +178,28 @@ def test_a_warm_worker_uses_the_environment_of_the_request_not_of_its_start(tmp_
 
 
 @pytest.mark.unit
+def test_a_cancel_while_the_worker_is_starting_frees_the_slot_at_once(e3_env):
+    """Regression (2026-12-03): a cancel set during a slow cold start was only seen after the worker
+    became ready, so an MCP timeout or a client that went away kept the run slot for the whole start-up
+    (up to 2 x 60 s by default) plus the grace. Here start-up takes 4 s and the cancel comes at 0.5 s."""
+    cancel = threading.Event()
+    threading.Timer(0.5, cancel.set).start()
+    setup = "tests.worker_fakes:slow_start_hung_market_call"
+    started = time.monotonic()
+    with pytest.raises(service.AnalysisCancelled, match="starting|started") as caught:
+        worker.run_in_worker(_request(e3_env), cancel=cancel, grace=1.0, setup=setup)
+    released_in = time.monotonic() - started
+
+    assert not service.is_busy()                                       # the slot is free when the call returns
+    assert released_in < 2.5, released_in                              # not after the 4 s start-up
+    assert caught.value.run_id and caught.value.in_flight_model_calls == 0
+    pool = worker._POOLS[setup]
+    assert pool._ready is not None and pool._ready.process.is_alive()  # the starting worker is kept warm
+    assert pool.replacements == 0                                      # and not counted as a failed start-up
+    assert not (e3_env / "marker").exists()                            # nothing ran: no model call was made
+
+
+@pytest.mark.unit
 def test_the_mcp_tool_runs_in_a_worker_and_a_timeout_frees_the_server(e3_env, monkeypatch):
     fastmcp = pytest.importorskip("fastmcp")
     import asyncio
@@ -212,6 +234,8 @@ def test_the_mcp_tool_runs_in_a_worker_and_a_timeout_frees_the_server(e3_env, mo
         return answer, answered_in, freed_in
 
     answer, answered_in, freed_in = asyncio.run(scenario())
+    # freed_in counts from the 1 s timeout; the bound allows a cold worker start-up before it (measured
+    # 4.8-13 s under load on WSL2) only because a cancel now ends the start-up wait at once (next test).
     assert answer["source"] == "mcp" and answer["rating"] == "Overweight"
     assert answer["usage"]["e2_cache"]["misses"] > 0
     summaries = {s["run_id"]: s for s in _summaries(e3_env)}
@@ -316,8 +340,12 @@ def test_a_worker_that_never_becomes_ready_is_replaced_then_reported(e3_env, cap
 
 @pytest.mark.unit
 def test_a_worker_that_hangs_once_at_startup_is_recovered(e3_env, caplog):
+    # Each attempt gets ready_timeout. A healthy replacement became ready in 3.9-4.6 s idle but 8.8-14.2 s
+    # with every core busy (as in the full suite; measured 2026-12-03, WSL2, 14 cores), so the former 8 s
+    # failed the replacement too. 20 s still cuts off the hung first worker; production uses 60 s.
     with caplog.at_level("WARNING", logger="tradingagents.worker"):
-        result = worker.run_in_worker(_request(e3_env), ready_timeout=8.0, setup="tests.worker_fakes:hang_first_startup")
+        result = worker.run_in_worker(_request(e3_env), ready_timeout=20.0,
+                                      setup="tests.worker_fakes:hang_first_startup")
     assert result.rating == "Overweight"
     assert worker._POOLS["tests.worker_fakes:hang_first_startup"].replacements == 1
     assert any("not ready after" in r.message for r in caplog.records)
