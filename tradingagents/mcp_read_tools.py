@@ -148,41 +148,60 @@ def _e3_summary(record: dict[str, Any]) -> dict[str, Any] | None:
 
 
 # ------------------------------------------------------------------ get_report
-def get_report(run_id: Any, section: Any = None) -> dict[str, Any]:
-    if section is not None and section not in SECTIONS:
-        raise ToolInputError(f"section must be one of {', '.join(SECTIONS)}, or omitted for all")
-    record = load_run(run_id)
+def _require_reports(record: dict) -> dict:
     reports = record.get("reports")
-    if not reports:
-        why = (f"run {record['run_id']} ended as {record.get('status')}"
-               + (f" [{record['error_category']}]" if record.get("error_category") else "")
-               + "; only completed runs save their reports (get_run_metrics shows what it recorded)")
-        raise ReportUnavailable(why)
-    limit = _limit_chars()
-    wanted = [section] if section else list(SECTIONS)
+    if reports:
+        return reports
+    why = (f"run {record['run_id']} ended as {record.get('status')}"
+           + (f" [{record['error_category']}]" if record.get("error_category") else "")
+           + "; only completed runs save their reports (get_run_metrics shows what it recorded)")
+    raise ReportUnavailable(why)
+
+
+def _section_value(reports: dict, name: str) -> Any:
+    group, key = SECTIONS[name]
+    value = reports.get(group)
+    if key is not None:
+        value = (value or {}).get(key)
+    return value
+
+
+def _truncated(value: Any, limit: int) -> tuple[Any, int]:
+    """(value truncated to ``limit`` per text, its size in characters)."""
+    if isinstance(value, dict):
+        value = {k: _truncate(v, limit) for k, v in value.items() if v}
+        return value, sum(len(v) for v in value.values())
+    value = _truncate(value, limit)
+    return value, len(value)
+
+
+def _collect_sections(reports: dict, wanted: list[str], limit: int) -> tuple[dict[str, Any], list[str]]:
+    """(sections, missing): each wanted section truncated, omitted once the answer would pass its size cap."""
     out: dict[str, Any] = {}
     missing = []
     used = 0
     for name in wanted:
-        group, key = SECTIONS[name]
-        value = reports.get(group)
-        if key is not None:
-            value = (value or {}).get(key)
+        value = _section_value(reports, name)
         if not value:
             missing.append(name)
             continue
-        if isinstance(value, dict):
-            value = {k: _truncate(v, limit) for k, v in value.items() if v}
-            size = sum(len(v) for v in value.values())
-        else:
-            value = _truncate(value, limit)
-            size = len(value)
+        value, size = _truncated(value, limit)
         if used + size > MAX_REPORT_ANSWER_CHARS:
             out[name] = f"[omitted to keep this answer under {MAX_REPORT_ANSWER_CHARS:,} characters; " \
                         f"ask with section=\"{name}\"]"
             continue
         out[name] = value
         used += size
+    return out, missing
+
+
+def get_report(run_id: Any, section: Any = None) -> dict[str, Any]:
+    if section is not None and section not in SECTIONS:
+        raise ToolInputError(f"section must be one of {', '.join(SECTIONS)}, or omitted for all")
+    record = load_run(run_id)
+    reports = _require_reports(record)
+    wanted = [section] if section else list(SECTIONS)
+    out, missing = _collect_sections(reports, wanted, _limit_chars())
     if section and missing:
         analysts = ", ".join(record.get("analysts") or []) or "none"
         raise ReportUnavailable(f"run {record['run_id']} has no {section} output (analysts run: {analysts})")
@@ -202,32 +221,39 @@ _BUDGET_KEYS = ("max_llm_calls", "max_cost_usd", "llm_calls_started", "reported_
 E2_OFF = {"enabled": False, "note": "E2 was off for this run, so no cache counters were recorded"}
 
 
-def get_run_metrics(run_id: Any) -> dict[str, Any]:
-    record = load_run(run_id)
-    usage = record.get("usage") or {}
-    summary = _e3_summary(record)
-    events = list(record.get("e1_events") or usage.get("e1_fallback_events") or [])
+def _metrics_timing(usage: dict, summary: dict | None) -> dict[str, Any]:
     timing = {"elapsed_seconds": usage.get("elapsed_seconds")}
     if usage.get("run_deadline"):
         timing["run_deadline"] = usage["run_deadline"]
     e3_timing = usage.get("timing") or (summary or {}).get("timing")
     if e3_timing:
         timing["e3_timing"] = e3_timing
-    per_agent = usage.get("per_agent") or (summary or {}).get("per_agent")
+    return timing
+
+
+def _e1_routing(record: dict, usage: dict) -> dict[str, Any]:
+    events = list(record.get("e1_events") or usage.get("e1_fallback_events") or [])
+    return {
+        "summary": e1_routing.summarize_events(events),
+        "events": [service.sanitize_error(line, 300) for line in events[-MAX_EVENT_LINES:]],
+        "events_truncated": max(0, len(events) - MAX_EVENT_LINES),
+        "breaker": usage.get("e1_breaker"),
+        "adaptive": usage.get("e1_adaptive"),
+    }
+
+
+def get_run_metrics(run_id: Any) -> dict[str, Any]:
+    record = load_run(run_id)
+    usage = record.get("usage") or {}
+    summary = _e3_summary(record)
     answer: dict[str, Any] = {
         **_identity(record),
-        "timing": timing,
-        "e1_routing": {
-            "summary": e1_routing.summarize_events(events),
-            "events": [service.sanitize_error(line, 300) for line in events[-MAX_EVENT_LINES:]],
-            "events_truncated": max(0, len(events) - MAX_EVENT_LINES),
-            "breaker": usage.get("e1_breaker"),
-            "adaptive": usage.get("e1_adaptive"),
-        },
+        "timing": _metrics_timing(usage, summary),
+        "e1_routing": _e1_routing(record, usage),
         # The service records e2_cache only when E2 is on: its absence means off, not "no data".
         "e2_cache": usage.get("e2_cache") or E2_OFF,
         "e3_usage": {key: usage.get(key) for key in _USAGE_KEYS if usage.get(key) is not None},
-        "per_agent": per_agent,
+        "per_agent": usage.get("per_agent") or (summary or {}).get("per_agent"),
         "cost": _cost(record),
         "errors": {"status": record.get("status"), "error_category": record.get("error_category"),
                    "error": record.get("error")},
@@ -265,6 +291,42 @@ def list_recent_runs(limit: Any = DEFAULT_RECENT) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ propose_trade
+def _proposal_outcome(ticker: str, rating: str, asset_type: str) -> tuple[str, str | None, str]:
+    """(status, side, reason) under F1's own rule, proposed with no position held (this server cannot
+    see the paper account)."""
+    proposal = trade_rules.propose_order(ticker, rating, 0.0, asset_type)
+    if proposal.allowed:
+        return "buy_allowed", proposal.side.value, proposal.reason
+    if rating in trade_rules.SELL_RATINGS and trade_rules.is_paper_tradable(ticker, asset_type):
+        return ("sell_only_if_long", trade_rules.Side.SELL.value,
+                f"{rating}: the F1 rules allow only reducing or closing an existing long position (no short "
+                "selling). This read-only server cannot see the paper account; the dashboard checks the "
+                "position before any sell.")
+    return "no_trade", None, proposal.reason
+
+
+def _order_rules(record: dict, side: str, limits, today: str | None) -> dict[str, Any]:
+    day = today or date.today().isoformat()
+    try:
+        order_id = trade_rules.client_order_id(record["run_id"], trade_rules.Side(side))
+    except ValueError:          # a caller-chosen run ID too long for Alpaca: the dashboard refuses it too
+        order_id = None
+    rules = {
+        "order_type": "limit (market orders are disabled)",
+        "time_in_force": "day, regular session only",
+        "quantity": "whole shares, typed by the signed-in person; never sized from the analysis text",
+        "max_order_notional_usd": limits.max_notional,
+        "client_order_id": order_id,
+        "one_order_per_run_and_side": True,
+        "needs": ["a signed-in person in the F1 dashboard", "their password again (step-up)",
+                  "an explicit approval tick", "the broker's final checks"],
+    }
+    if record.get("trade_date") and record["trade_date"] != day:
+        rules["stale_analysis"] = (f"the analysis is for {record['trade_date']}, not today "
+                                   f"({day}); the dashboard asks for confirmation")
+    return rules
+
+
 def propose_trade(run_id: Any, *, today: str | None = None) -> dict[str, Any]:
     record = load_run(run_id)
     try:
@@ -278,37 +340,10 @@ def propose_trade(run_id: Any, *, today: str | None = None) -> dict[str, Any]:
         return {**base, "proposal": {"status": "no_trade", "side": None,
                                      "reason": f"run {record['run_id']} ended as {record.get('status')}; "
                                                "only a completed analysis can propose a trade"}}
-    # F1's own rule. This server cannot see the paper account, so it proposes with no position held.
-    proposal = trade_rules.propose_order(ticker, rating, 0.0, asset_type)
-    if proposal.allowed:
-        status, side, reason = "buy_allowed", proposal.side.value, proposal.reason
-    elif rating in trade_rules.SELL_RATINGS and trade_rules.is_paper_tradable(ticker, asset_type):
-        status, side = "sell_only_if_long", trade_rules.Side.SELL.value
-        reason = (f"{rating}: the F1 rules allow only reducing or closing an existing long position (no short "
-                  "selling). This read-only server cannot see the paper account; the dashboard checks the "
-                  "position before any sell.")
-    else:
-        status, side, reason = "no_trade", None, proposal.reason
+    status, side, reason = _proposal_outcome(ticker, rating, asset_type)
     # The ID the F1 dashboard records this proposal under (proposal_store); this tool records nothing.
     answer = {**base, "proposal_id": trade_rules.proposal_id(record["run_id"], side),
               "proposal": {"status": status, "side": side, "reason": reason}}
     if side is not None:
-        day = today or date.today().isoformat()
-        try:
-            order_id = trade_rules.client_order_id(record["run_id"], trade_rules.Side(side))
-        except ValueError:          # a caller-chosen run ID too long for Alpaca: the dashboard refuses it too
-            order_id = None
-        answer["order_rules"] = {
-            "order_type": "limit (market orders are disabled)",
-            "time_in_force": "day, regular session only",
-            "quantity": "whole shares, typed by the signed-in person; never sized from the analysis text",
-            "max_order_notional_usd": limits.max_notional,
-            "client_order_id": order_id,
-            "one_order_per_run_and_side": True,
-            "needs": ["a signed-in person in the F1 dashboard", "their password again (step-up)",
-                      "an explicit approval tick", "the broker's final checks"],
-        }
-        if record.get("trade_date") and record["trade_date"] != day:
-            answer["order_rules"]["stale_analysis"] = (f"the analysis is for {record['trade_date']}, not today "
-                                                       f"({day}); the dashboard asks for confirmation")
+        answer["order_rules"] = _order_rules(record, side, limits, today)
     return answer
