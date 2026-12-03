@@ -532,6 +532,59 @@ def _checkpoint_view(checkpoint: dict | None) -> dict | None:
     }
 
 
+def _read_json_file(path) -> dict | None:
+    if path is None:
+        return None
+    with contextlib.suppress(OSError, ValueError):
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    return None
+
+
+def _reported_tokens(finished: list[dict], key: str) -> int:
+    return sum(r[key] or 0 for r in finished)
+
+
+def _streamed_call_counts(tally: _Tally) -> dict:
+    """LLM call and token counts from the calls the child streamed (confirmed per call)."""
+    calls = list(tally.calls.values())
+    finished = [r for r in calls if r["end"] is not None]
+    failed = sum(1 for r in finished if r["error"])
+    tokens_in = _reported_tokens(finished, "input_tokens")
+    tokens_out = _reported_tokens(finished, "output_tokens")
+    return {"llm_calls": len(calls), "tokens_in": tokens_in, "tokens_out": tokens_out,
+            "tokens_total": tokens_in + tokens_out, "llm_calls_failed": failed,
+            "llm_calls_succeeded": len(finished) - failed, "llm_calls_in_flight": len(calls) - len(finished)}
+
+
+def _checkpoint_usage(view: dict | None) -> dict:
+    """Tool calls and E2 counts from the worker's last checkpoint (a lower bound; None where none was sent)."""
+    return {"tool_calls": view["tool_calls_started"] if view else None,
+            "e2_cache": ({**view["e2_cache"], "complete": False} if view and view["e2_cache"] else None),
+            "worker_checkpoint": view}
+
+
+def _partial_usage(request, tally: _Tally, began: float, reason: str, e3_path: Path | None,
+                   checkpoint: dict | None, status: str, category: str) -> dict:
+    counts = _streamed_call_counts(tally)
+    cost = service.e3_cost(_read_json_file(e3_path))
+    return {
+        "llm_calls": counts["llm_calls"], **_checkpoint_usage(_checkpoint_view(checkpoint)),
+        **{key: counts[key] for key in ("tokens_in", "tokens_out", "tokens_total")},
+        "elapsed_seconds": round(time.monotonic() - began, 1),
+        "run_id": request.run_id, "source": request.source, "status": status,
+        "error": service.sanitize_error(reason),
+        **{key: counts[key] for key in ("llm_calls_failed", "llm_calls_succeeded", "llm_calls_in_flight")},
+        "tokens_note": ("from the calls the worker reported before it failed (confirmed per call); calls "
+                        "in flight reported none"),
+        "metrics_basis": ("LLM calls and tokens: confirmed per call by the worker's messages. Tool calls and "
+                          "E2 counts: the worker's last checkpoint (see worker_checkpoint), a lower bound; "
+                          "null where the worker sent none."),
+        "error_category": category,
+        "e3_cost": {"estimated_cost_usd": cost["estimated_cost_usd"], "basis": cost["basis"],
+                    "partial_cost_usd": cost["partial_cost_usd"], "note": cost["note"]},
+    }
+
+
 def _write_partial_usage(request, tally: _Tally, began: float, reason: str, e3_path: Path | None,
                          budget_info: dict | None, checkpoint: dict | None = None, *, status: str = "failed",
                          category: str = "worker_failure",
@@ -542,42 +595,11 @@ def _write_partial_usage(request, tally: _Tally, began: float, reason: str, e3_p
     have none. E2 counters lived in the child and are unknown. Never raises.
     """
     try:
-        calls = list(tally.calls.values())
-        finished = [r for r in calls if r["end"] is not None]
-        tokens_in = sum(r["input_tokens"] or 0 for r in finished)
-        tokens_out = sum(r["output_tokens"] or 0 for r in finished)
-        summary = None
-        if e3_path is not None:
-            with contextlib.suppress(OSError, ValueError):
-                summary = json.loads(Path(e3_path).read_text(encoding="utf-8"))
-        cost = service.e3_cost(summary)
-        view = _checkpoint_view(checkpoint)
-        usage = {
-            "llm_calls": len(calls), "tool_calls": view["tool_calls_started"] if view else None,
-            "tokens_in": tokens_in, "tokens_out": tokens_out,
-            "tokens_total": tokens_in + tokens_out, "elapsed_seconds": round(time.monotonic() - began, 1),
-            "run_id": request.run_id, "source": request.source, "status": status,
-            "error": service.sanitize_error(reason),
-            "llm_calls_failed": sum(1 for r in finished if r["error"]),
-            "llm_calls_succeeded": sum(1 for r in finished if not r["error"]),
-            "llm_calls_in_flight": len(calls) - len(finished),
-            "tokens_note": ("from the calls the worker reported before it failed (confirmed per call); calls "
-                            "in flight reported none"),
-            "e2_cache": ({**view["e2_cache"], "complete": False} if view and view["e2_cache"] else None),
-            "worker_checkpoint": view,
-            "metrics_basis": ("LLM calls and tokens: confirmed per call by the worker's messages. Tool calls and "
-                              "E2 counts: the worker's last checkpoint (see worker_checkpoint), a lower bound; "
-                              "null where the worker sent none."),
-            "error_category": category,
-            "e3_cost": {"estimated_cost_usd": cost["estimated_cost_usd"], "basis": cost["basis"],
-                        "partial_cost_usd": cost["partial_cost_usd"], "note": cost["note"]},
-        }
-        if budget_info:
-            usage["run_budget"] = budget_info
-        if deadline_info:
-            usage["run_deadline"] = deadline_info
-        if e3_path is not None:
-            usage["e3_summary_path"] = str(e3_path)
+        usage = _partial_usage(request, tally, began, reason, e3_path, checkpoint, status, category)
+        for key, value in (("run_budget", budget_info), ("run_deadline", deadline_info),
+                           ("e3_summary_path", str(e3_path) if e3_path is not None else None)):
+            if value:
+                usage[key] = value
         config = request.config if request.config is not None else service.config_for_source(request.source)
         target = service.run_directory(config, request.ticker, request.trade_date)
         target.mkdir(parents=True, exist_ok=True)
@@ -592,6 +614,41 @@ def _write_partial_usage(request, tally: _Tally, began: float, reason: str, e3_p
         return None, None
 
 
+def _terminated_call_records(records: list, now: float) -> list[dict]:
+    first = min((r["start"] for _, r in records), default=now)
+    return [{
+        "run_id": run_id, "agent": r["agent"], "model": r["model"],
+        "start_offset_ms": round((r["start"] - first) * 1000, 2),
+        "latency_ms": round(((r["end"] or now) - r["start"]) * 1000, 2),
+        "input_tokens": r["input_tokens"], "output_tokens": r["output_tokens"],
+        "error": r["error"] or ("in flight when the worker was terminated" if r["end"] is None else None),
+    } for run_id, r in records]
+
+
+def _e3_pricing() -> dict | None:
+    if not os.environ.get("E3_PRICING_JSON"):
+        return None
+    try:
+        return json.loads(Path(os.environ["E3_PRICING_JSON"]).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _mark_terminated(summary: dict, request, tally: _Tally, flush_status: str | None,
+                     checkpoint: dict | None) -> None:
+    in_flight = tally.in_flight
+    summary.update(
+        run_id=request.run_id, source=request.source, terminated=True,
+        trace_complete=False, incomplete_calls=len(in_flight),
+        in_flight_at_termination=[{"agent": r["agent"], "model": r["model"]} for r in in_flight],
+        langfuse_flush=flush_status or "not attempted",
+        langfuse_flushed=flush_status == "ok",
+        billing_note=("calls in flight when the worker was terminated were abandoned, not undone: the provider "
+                      "may still bill them; their tokens are unknown and not estimated"),
+        worker_checkpoint=_checkpoint_view(checkpoint),
+    )
+
+
 def _write_terminated_e3(request, tally: _Tally, began: float, reason: str, status: str,
                          flush_status: str | None, checkpoint: dict | None = None) -> Path | None:
     """The E3 summary of a terminated run, from the call records the child streamed.
@@ -604,37 +661,13 @@ def _write_terminated_e3(request, tally: _Tally, began: float, reason: str, stat
     from tradingagents.e3_tracing import E3MetricsCallback
 
     callback = E3MetricsCallback()
-    now = time.time()
-    first = min((r["start"] for r in tally.calls.values()), default=now)
     records = list(tally.calls.items())
-    callback.records = [{
-        "run_id": run_id, "agent": r["agent"], "model": r["model"],
-        "start_offset_ms": round((r["start"] - first) * 1000, 2),
-        "latency_ms": round(((r["end"] or now) - r["start"]) * 1000, 2),
-        "input_tokens": r["input_tokens"], "output_tokens": r["output_tokens"],
-        "error": r["error"] or ("in flight when the worker was terminated" if r["end"] is None else None),
-    } for run_id, r in records]
-    pricing = None
-    if os.environ.get("E3_PRICING_JSON"):
-        try:
-            pricing = json.loads(Path(os.environ["E3_PRICING_JSON"]).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pricing = None
+    callback.records = _terminated_call_records(records, time.time())
     summary = callback.summary(ticker=request.ticker, analysis_date=request.trade_date, status=status,
-                               wall_time_seconds=time.monotonic() - began, run_error=reason, pricing=pricing)
+                               wall_time_seconds=time.monotonic() - began, run_error=reason, pricing=_e3_pricing())
     for entry, (_, r) in zip(summary["per_call"], records, strict=True):
         entry["complete"] = r["end"] is not None
-    in_flight = tally.in_flight
-    summary.update(
-        run_id=request.run_id, source=request.source, terminated=True,
-        trace_complete=False, incomplete_calls=len(in_flight),
-        in_flight_at_termination=[{"agent": r["agent"], "model": r["model"]} for r in in_flight],
-        langfuse_flush=flush_status or "not attempted",
-        langfuse_flushed=flush_status == "ok",
-        billing_note=("calls in flight when the worker was terminated were abandoned, not undone: the provider "
-                      "may still bill them; their tokens are unknown and not estimated"),
-        worker_checkpoint=_checkpoint_view(checkpoint),
-    )
+    _mark_terminated(summary, request, tally, flush_status, checkpoint)
     target = Path(os.getenv("E3_RESULTS_DIR", "e3_results"))
     target.mkdir(parents=True, exist_ok=True)
     path = target / f"{request.ticker}_{request.trade_date}_{request.run_id}_e3.json"
@@ -662,48 +695,65 @@ def _worker_raise_cancelled(request, outcome):
     raise exc
 
 
+_ABANDONED = ("were abandoned, not undone: the provider may still bill them)")
+
+
+def _termination_reason(kind, request, in_flight: int, deadline_info, budget_info, stop_grace,
+                        silence_limit) -> str:
+    if kind != "terminated":
+        return (f"analysis {request.run_id} failed: the worker sent no heartbeat for {silence_limit:g}s "
+                f"and was terminated ({in_flight} model call(s) in flight {_ABANDONED}")
+    stopped = (f"was stopped by its deadline ({deadline_info.get('reason')})" if deadline_info
+               else f"was stopped by its per-run limit ({budget_info.get('reason')})" if budget_info
+               else "was cancelled")
+    return (f"analysis {request.run_id} {stopped}; the worker did not stop within {stop_grace:g}s "
+            f"and was terminated ({in_flight} model call(s) in flight {_ABANDONED}")
+
+
+def _termination_status(kind, deadline_info, budget_info) -> str:
+    if kind != "terminated":
+        return "failed"
+    return "deadline_exceeded" if deadline_info else "budget_exceeded" if budget_info else "cancelled"
+
+
+def _stopped_exception(request, tally, began, reason, e3_path, in_flight: int, deadline_info, budget_info,
+                       checkpoint):
+    """The exception for a cancelled, deadline- or limit-stopped run whose worker had to be terminated."""
+    if deadline_info:
+        exc = service.AnalysisDeadlineExceeded(request.run_id, "by terminating the worker", in_flight, 0,
+                                               deadline=deadline_info)
+        exc.analysis_failure, exc.usage_path = _write_partial_usage(
+            request, tally, began, reason, e3_path, budget_info, checkpoint, status="deadline_exceeded",
+            category="timeout", deadline_info=deadline_info)
+        return exc
+    if budget_info:
+        return service.AnalysisBudgetExceeded(request.run_id, "by terminating the worker", in_flight, 0,
+                                              budget=budget_info)
+    return service.AnalysisCancelled(request.run_id, "by terminating the worker", in_flight, 0)
+
+
 def _worker_raise_terminated(kind, outcome, request, tally, began, cancel_sent_at, stop_grace,
                              deadline_info, budget_info, silence_limit, flush_status, checkpoint):
-        in_flight = len(tally.in_flight)
-        if kind == "terminated":
-            waited = round(time.monotonic() - cancel_sent_at, 3)
-            stopped = (f"was stopped by its deadline ({deadline_info.get('reason')})" if deadline_info
-                       else f"was stopped by its per-run limit ({budget_info.get('reason')})" if budget_info
-                       else "was cancelled")
-            reason = (f"analysis {request.run_id} {stopped}; the worker did not stop within {stop_grace:g}s "
-                      f"and was terminated ({in_flight} model call(s) in flight were abandoned, not undone: "
-                      "the provider may still bill them)")
-        else:
-            reason = (f"analysis {request.run_id} failed: the worker sent no heartbeat for {silence_limit:g}s "
-                      f"and was terminated ({in_flight} model call(s) in flight were abandoned, not undone: "
-                      "the provider may still bill them)")
-        status = (("deadline_exceeded" if deadline_info else "budget_exceeded" if budget_info else "cancelled")
-                  if kind == "terminated" else "failed")
-        e3_path = _write_terminated_e3(request, tally, began, reason, status, flush_status, checkpoint)
-        if kind == "unresponsive":
-            error = WorkerUnresponsive(reason)
-            error.e3_summary_path = e3_path
-            error.analysis_failure, error.usage_path = _write_partial_usage(
-                request, tally, began, reason, e3_path, budget_info, checkpoint)
-            raise error
-        if deadline_info:
-            exc = service.AnalysisDeadlineExceeded(request.run_id, "by terminating the worker", in_flight, 0,
-                                                   deadline=deadline_info)
-            exc.analysis_failure, exc.usage_path = _write_partial_usage(
-                request, tally, began, reason, e3_path, budget_info, checkpoint, status="deadline_exceeded",
-                category="timeout", deadline_info=deadline_info)
-        elif budget_info:
-            exc = service.AnalysisBudgetExceeded(request.run_id, "by terminating the worker", in_flight, 0,
-                                                 budget=budget_info)
-        else:
-            exc = service.AnalysisCancelled(request.run_id, "by terminating the worker", in_flight, 0)
-        exc.released_after_seconds = waited
-        exc.args = (reason,)
-        exc.terminated = True
-        exc.e3_summary_path = e3_path
-        exc.worker_checkpoint = _checkpoint_view(checkpoint)
-        exc.langfuse_flush = flush_status or "not attempted"
-        raise exc
+    in_flight = len(tally.in_flight)
+    reason = _termination_reason(kind, request, in_flight, deadline_info, budget_info, stop_grace, silence_limit)
+    status = _termination_status(kind, deadline_info, budget_info)
+    e3_path = _write_terminated_e3(request, tally, began, reason, status, flush_status, checkpoint)
+    if kind == "unresponsive":
+        error = WorkerUnresponsive(reason)
+        error.e3_summary_path = e3_path
+        error.analysis_failure, error.usage_path = _write_partial_usage(
+            request, tally, began, reason, e3_path, budget_info, checkpoint)
+        raise error
+    waited = round(time.monotonic() - cancel_sent_at, 3)
+    exc = _stopped_exception(request, tally, began, reason, e3_path, in_flight, deadline_info, budget_info,
+                             checkpoint)
+    exc.released_after_seconds = waited
+    exc.args = (reason,)
+    exc.terminated = True
+    exc.e3_summary_path = e3_path
+    exc.worker_checkpoint = _checkpoint_view(checkpoint)
+    exc.langfuse_flush = flush_status or "not attempted"
+    raise exc
 
 
 def _worker_raise_error(outcome, request):
@@ -770,6 +820,195 @@ def _worker_receive(worker):
         return "retry", None
 
 
+def _deadline_reached(deadline, which: str, reason: str) -> dict:
+    """The run_deadline record for a deadline this parent enforced."""
+    return {"analysis_seconds": deadline.analysis_seconds, "step_seconds": deadline.step_seconds,
+            "target_seconds": deadline.target_seconds, "elapsed_seconds": round(deadline.elapsed(), 1),
+            "exhausted": True, "which": which, "reason": reason, "enforced_by": "parent"}
+
+
+_FINAL_MESSAGES = ("result", "cancelled", "error")
+
+
+class _Supervisor:
+    """The parent's side of one worker run: start-up, cancel, deadlines, heartbeats and the child's messages."""
+
+    def __init__(self, request, *, grace: float, silence_limit: float, on_event, cancel):
+        self.request, self.grace, self.silence_limit = request, grace, silence_limit
+        self.on_event, self.cancel = on_event, cancel
+        self.tally, self.began = _Tally(), time.monotonic()      # began: for durations only
+        self.cancel_sent_at = None
+        self.flush_status = None
+        self.budget_info = None         # set when the child reports that the run's limit tripped
+        self.deadline_info = None       # set when a deadline is reached (the child's guard or this parent)
+        self.checkpoint = None          # the child's latest E2 / tool-call counts, with when they were taken
+        self.deadline = request.deadline
+        self.stop_grace = grace         # shortened to the deadline's grace when a deadline stops the run
+        self.outcome = None
+        self.worker = None
+        self.last_heard = None
+
+    # ------------------------------------------------------------ start-up
+    def _not_started(self, reason: str):
+        return service.AnalysisDeadlineExceeded(self.request.run_id, "before it started", 0, 0,
+                                                deadline=_deadline_reached(self.deadline, "analysis", reason))
+
+    @staticmethod
+    def _ready_wait(remaining: float | None, ready_timeout: float | None) -> float | None:
+        """How long to wait for a ready worker: worker start-up counts against the deadline."""
+        if remaining is None:
+            return ready_timeout
+        return min(remaining, ready_timeout if ready_timeout is not None
+                   else _env_seconds(READY_ENV, DEFAULT_READY_SECONDS))
+
+    def _deadline_gone(self) -> bool:
+        deadline = self.deadline
+        return deadline is not None and deadline.remaining() is not None and deadline.remaining() <= 0
+
+    def start(self, pool, ready_timeout: float | None) -> None:
+        deadline = self.deadline
+        remaining = deadline.remaining() if deadline is not None else None
+        if remaining is not None and remaining <= 0:
+            raise self._not_started(f"analysis deadline reached before a worker was ready "
+                                    f"({deadline.analysis_seconds:g} s)")
+        try:
+            self.worker = pool.take(self._ready_wait(remaining, ready_timeout),
+                                    attempts=2 if remaining is None or remaining > 5 else 1)
+        except WorkerStartupError:
+            if self._deadline_gone():
+                raise self._not_started("analysis deadline reached while the worker was starting") from None
+            raise
+        sent = self.request if deadline is None else replace(self.request, deadline=deadline.for_handoff())
+        self.worker.conn.send(("run", sent, dict(os.environ)))
+        self.last_heard = time.monotonic()
+
+    # ------------------------------------------------------------ stopping
+    def _send_cancel(self, grace: float) -> None:
+        """Ask the child to stop (once); the grace timer starts now."""
+        if self.cancel_sent_at is not None:
+            return
+        self.cancel_sent_at = time.monotonic()
+        with contextlib.suppress(BrokenPipeError, OSError):
+            self.worker.conn.send(("cancel", grace))
+
+    def _deadline_due(self) -> dict | None:
+        """The parent-enforced deadline record when the analysis or a model step is past its deadline."""
+        deadline = self.deadline
+        if deadline.passed():
+            return _deadline_reached(deadline, "analysis", f"analysis deadline reached: {deadline.elapsed():.1f} s "
+                                                           f"of {deadline.analysis_seconds:g} s")
+        if deadline.step_seconds is None:
+            return None
+        # A call in flight past its step's deadline cannot be refused by the child's guard
+        # (it is already running), so the parent acts; the slack lets the guard go first.
+        overdue = self.tally.overdue_step(time.monotonic(), deadline.step_seconds + STEP_DEADLINE_SLACK)
+        if not overdue:
+            return None
+        return _deadline_reached(deadline, "step", f"model step deadline reached: {overdue[0]} has "
+                                                   f"waited {overdue[1]:.1f} s of {deadline.step_seconds:g} s")
+
+    def _check_deadline(self) -> None:
+        # The first reason to stop wins: a cancel or budget stop already under way is not relabelled.
+        if (self.deadline is None or self.deadline_info is not None or self.budget_info is not None
+                or self.cancel_sent_at is not None):
+            return
+        self.deadline_info = self._deadline_due()
+        if self.deadline_info is not None:
+            self.stop_grace = min(self.grace, self.deadline.grace_seconds)
+            self._send_cancel(self.stop_grace)
+
+    def _timed_out(self) -> bool:
+        """Terminate a child past its stop grace or silent past the heartbeat limit; True when it was."""
+        if self.cancel_sent_at is not None and time.monotonic() - self.cancel_sent_at > self.stop_grace:
+            self.worker.stop()
+            self.outcome = ("terminated",)
+            return True
+        if time.monotonic() - self.last_heard > self.silence_limit:
+            logger.warning("analysis worker %s sent nothing for %.0fs; terminating it",
+                           self.worker.process.pid, self.silence_limit)
+            self.worker.stop()
+            self.outcome = ("unresponsive",)
+            return True
+        return False
+
+    # ------------------------------------------------------------ the child's messages
+    def _on_limit(self, message) -> None:
+        # The child is stopping itself; if a model call hangs, terminate it after the grace
+        # period exactly as for a cancel by the person.
+        kind = message[0]
+        if kind == "budget" and self.deadline_info is None:
+            self.budget_info = message[1]
+        elif kind == "deadline" and self.budget_info is None:
+            self.deadline_info = {**message[1], "enforced_by": "worker"}
+            self.stop_grace = min(self.grace, self.deadline.grace_seconds) if self.deadline is not None else self.grace
+        self._send_cancel(self.stop_grace)
+
+    def _on_event(self, message) -> None:
+        if self.on_event is None:
+            return
+        _, event_kind, progress, resuming, messages = message
+        self.on_event(service.AnalysisEvent(self.request.run_id, event_kind, messages, None, resuming, progress))
+
+    def _on_checkpoint(self, message) -> None:
+        self.checkpoint = _newer_checkpoint(self.checkpoint, message[1], self.last_heard)
+
+    def _on_flushed(self, message) -> None:
+        self.flush_status = message[1]
+
+    def _on_final(self, message) -> None:
+        self.outcome = message
+
+    _HANDLERS = {
+        "call_start": lambda self, m: self.tally.start(*m[1:], received=self.last_heard),
+        "call_end": lambda self, m: self.tally.end(*m[1:]),
+        "flushed": _on_flushed,
+        "checkpoint": _on_checkpoint,
+        "budget": _on_limit,
+        "deadline": _on_limit,
+        "event": _on_event,
+        **dict.fromkeys(_FINAL_MESSAGES, _on_final),
+    }
+
+    def loop(self) -> None:
+        while self.outcome is None:
+            if self.cancel is not None and self.cancel.is_set():
+                self._send_cancel(self.grace)
+            self._check_deadline()
+            if self._timed_out():
+                break
+            read_status, message = _worker_receive(self.worker)
+            if read_status == "retry":
+                continue
+            if read_status == "died":
+                self.outcome = message
+                continue
+            self.last_heard = time.monotonic()
+            handler = self._HANDLERS.get(message[0])
+            if handler is not None:
+                handler(self, message)
+
+    # ------------------------------------------------------------ after the run
+    def cleanup(self, pool, record_calls: list | None) -> None:
+        worker, outcome = self.worker, self.outcome
+        if worker is not None and outcome is not None and outcome[0] in _FINAL_MESSAGES:
+            # The child has finished its work and reported (E3 saved before the result is sent);
+            # what remains is interpreter teardown (~1 s), so it exits in the background.
+            threading.Thread(target=_reap, args=(worker,), daemon=True, name="tradingagents-worker-reap").start()
+        elif worker is not None and (outcome is None or outcome[0] not in ("terminated", "unresponsive")):
+            worker.process.join(5)
+            if worker.process.is_alive():
+                worker.stop()
+        service._RUN_LOCK.release()
+        pool.replenish()
+        if record_calls is not None:        # tests: the parent's view of every model call
+            record_calls.extend(dict(r) for r in self.tally.calls.values())
+
+    def finish(self) -> service.AnalysisResult:
+        return _worker_finish_outcome(self.outcome, self.request, self.tally, self.began, self.cancel_sent_at,
+                                      self.stop_grace, self.deadline_info, self.budget_info, self.silence_limit,
+                                      self.flush_status, self.checkpoint)
+
+
 def run_in_worker(request: service.AnalysisRequest, *, on_event=None, cancel: threading.Event | None = None,
                   grace: float | None = None, setup: str | None = None, ready_timeout: float | None = None,
                   heartbeat_timeout: float | None = None, record_calls: list | None = None,
@@ -794,126 +1033,13 @@ def run_in_worker(request: service.AnalysisRequest, *, on_event=None, cancel: th
                       config=request.config if request.config is not None
                       else service.config_for_source(request.source))
     pool = pool_for(setup)
-    tally, began = _Tally(), time.monotonic()      # began: for durations only
-    cancel_sent_at = None
-    flush_status = None
-    budget_info = None              # set when the child reports that the run's limit tripped
-    deadline_info = None            # set when a deadline is reached (the child's guard or this parent)
-    checkpoint = None               # the child's latest E2 / tool-call counts, with when they were taken
-    deadline = request.deadline
-    stop_grace = grace              # shortened to the deadline's grace when a deadline stops the run
-    outcome = None
-    worker = None
-
-    def deadline_reached(which: str, reason: str) -> dict:
-        from tradingagents.run_deadline import RunDeadline
-
-        d: RunDeadline = deadline
-        return {"analysis_seconds": d.analysis_seconds, "step_seconds": d.step_seconds,
-                "target_seconds": d.target_seconds, "elapsed_seconds": round(d.elapsed(), 1),
-                "exhausted": True, "which": which, "reason": reason, "enforced_by": "parent"}
-
+    supervisor = _Supervisor(request, grace=grace, silence_limit=silence_limit, on_event=on_event, cancel=cancel)
     try:
-        remaining = deadline.remaining() if deadline is not None else None
-        if remaining is not None and remaining <= 0:
-            raise service.AnalysisDeadlineExceeded(request.run_id, "before it started", 0, 0, deadline=deadline_reached(
-                "analysis", f"analysis deadline reached before a worker was ready ({deadline.analysis_seconds:g} s)"))
-        try:
-            # Worker start-up counts against the deadline.
-            budget_ready = ready_timeout if remaining is None else min(
-                remaining, ready_timeout if ready_timeout is not None else _env_seconds(READY_ENV, DEFAULT_READY_SECONDS))
-            worker = pool.take(budget_ready, attempts=2 if remaining is None or remaining > 5 else 1)
-        except WorkerStartupError:
-            if deadline is not None and deadline.remaining() is not None and deadline.remaining() <= 0:
-                raise service.AnalysisDeadlineExceeded(request.run_id, "before it started", 0, 0, deadline=deadline_reached(
-                    "analysis", "analysis deadline reached while the worker was starting")) from None
-            raise
-        sent = request if deadline is None else replace(request, deadline=deadline.for_handoff())
-        worker.conn.send(("run", sent, dict(os.environ)))
-        last_heard = time.monotonic()
-        while outcome is None:
-            if cancel is not None and cancel.is_set() and cancel_sent_at is None:
-                cancel_sent_at = time.monotonic()
-                with contextlib.suppress(BrokenPipeError, OSError):
-                    worker.conn.send(("cancel", grace))
-            # The first reason to stop wins: a cancel or budget stop already under way is not relabelled.
-            if deadline is not None and deadline_info is None and budget_info is None and cancel_sent_at is None:
-                now = time.monotonic()
-                if deadline.passed():
-                    deadline_info = deadline_reached("analysis", f"analysis deadline reached: {deadline.elapsed():.1f} s "
-                                                                 f"of {deadline.analysis_seconds:g} s")
-                elif deadline.step_seconds is not None:
-                    # A call in flight past its step's deadline cannot be refused by the child's guard
-                    # (it is already running), so the parent acts; the slack lets the guard go first.
-                    overdue = tally.overdue_step(now, deadline.step_seconds + STEP_DEADLINE_SLACK)
-                    if overdue:
-                        deadline_info = deadline_reached("step", f"model step deadline reached: {overdue[0]} has "
-                                                                 f"waited {overdue[1]:.1f} s of {deadline.step_seconds:g} s")
-                if deadline_info is not None:
-                    stop_grace = min(grace, deadline.grace_seconds)
-                    if cancel_sent_at is None:
-                        cancel_sent_at = time.monotonic()
-                        with contextlib.suppress(BrokenPipeError, OSError):
-                            worker.conn.send(("cancel", stop_grace))
-            if cancel_sent_at is not None and time.monotonic() - cancel_sent_at > stop_grace:
-                worker.stop()
-                outcome = ("terminated",)
-                break
-            if time.monotonic() - last_heard > silence_limit:
-                logger.warning("analysis worker %s sent nothing for %.0fs; terminating it",
-                               worker.process.pid, silence_limit)
-                worker.stop()
-                outcome = ("unresponsive",)
-                break
-            read_status, message = _worker_receive(worker)
-            if read_status == "retry":
-                continue
-            if read_status == "died":
-                outcome = message
-                continue
-            last_heard = time.monotonic()
-            kind = message[0]
-            if kind == "call_start":
-                tally.start(*message[1:], received=last_heard)
-            elif kind == "call_end":
-                tally.end(*message[1:])
-            elif kind == "flushed":
-                flush_status = message[1]
-            elif kind == "checkpoint":
-                checkpoint = _newer_checkpoint(checkpoint, message[1], last_heard)
-            elif kind in ("budget", "deadline"):
-                # The child is stopping itself; if a model call hangs, terminate it after the grace
-                # period exactly as for a cancel by the person.
-                if kind == "budget" and deadline_info is None:
-                    budget_info = message[1]
-                elif kind == "deadline" and budget_info is None:
-                    deadline_info = {**message[1], "enforced_by": "worker"}
-                    stop_grace = min(grace, deadline.grace_seconds) if deadline is not None else grace
-                if cancel_sent_at is None:
-                    cancel_sent_at = time.monotonic()
-                    with contextlib.suppress(BrokenPipeError, OSError):
-                        worker.conn.send(("cancel", stop_grace))
-            elif kind == "event" and on_event is not None:
-                _, event_kind, progress, resuming, messages = message
-                on_event(service.AnalysisEvent(request.run_id, event_kind, messages, None, resuming, progress))
-            elif kind in ("result", "cancelled", "error"):
-                outcome = message
+        supervisor.start(pool, ready_timeout)
+        supervisor.loop()
     finally:
-        if worker is not None and outcome is not None and outcome[0] in ("result", "cancelled", "error"):
-            # The child has finished its work and reported (E3 saved before the result is sent);
-            # what remains is interpreter teardown (~1 s), so it exits in the background.
-            threading.Thread(target=_reap, args=(worker,), daemon=True, name="tradingagents-worker-reap").start()
-        elif worker is not None and (outcome is None or outcome[0] not in ("terminated", "unresponsive")):
-            worker.process.join(5)
-            if worker.process.is_alive():
-                worker.stop()
-        service._RUN_LOCK.release()
-        pool.replenish()
-        if record_calls is not None:        # tests: the parent's view of every model call
-            record_calls.extend(dict(r) for r in tally.calls.values())
-
-    return _worker_finish_outcome(outcome, request, tally, began, cancel_sent_at, stop_grace,
-                                  deadline_info, budget_info, silence_limit, flush_status, checkpoint)
+        supervisor.cleanup(pool, record_calls)
+    return supervisor.finish()
 
 
 def prewarm(setup: str | None = None) -> None:

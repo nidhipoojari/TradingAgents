@@ -1,0 +1,432 @@
+2,1,18,1,2,"new_id@30-31@tradingagents/audit_log.py","tradingagents/audit_log.py","new_id","new_id( prefix : str )",30,31
+2,1,36,2,2,"legacy_id@34-35@tradingagents/audit_log.py","tradingagents/audit_log.py","legacy_id","legacy_id( prefix : str , line : str )",34,35
+2,1,38,1,2,"encode@38-39@tradingagents/audit_log.py","tradingagents/audit_log.py","encode","encode( entry : dict [ str , Any ] )",38,39
+9,2,78,3,10,"append@42-51@tradingagents/audit_log.py","tradingagents/audit_log.py","append","append( path : str | Path , entry : dict [ str , Any ] , * , lock : bool = True )",42,51
+8,3,80,2,8,"_write@54-61@tradingagents/audit_log.py","tradingagents/audit_log.py","_write","_write( path : Path , data : bytes )",54,61
+14,5,93,1,15,"read_lines@64-78@tradingagents/audit_log.py","tradingagents/audit_log.py","read_lines","read_lines( path : str | Path )",64,78
+2,2,32,1,2,"read@81-82@tradingagents/audit_log.py","tradingagents/audit_log.py","read","read( path : str | Path )",81,82
+19,11,212,3,19,"e3_by_day@27-45@tradingagents/billing_reconcile.py","tradingagents/billing_reconcile.py","e3_by_day","e3_by_day( e3_dirs : list [ Path ] , start : date | None = None , end : date | None = None )",27,45
+10,5,97,4,10,"_column@48-57@tradingagents/billing_reconcile.py","tradingagents/billing_reconcile.py","_column","_column( header : list [ str ] , wanted : str | None , candidates : tuple [ str , ... ] , what : str )",48,57
+11,3,146,1,11,"_day@60-70@tradingagents/billing_reconcile.py","tradingagents/billing_reconcile.py","_day","_day( text : str )",60,70
+20,15,286,6,20,"billed_by_day@73-92@tradingagents/billing_reconcile.py","tradingagents/billing_reconcile.py","billed_by_day","billed_by_day( billing_csv : Path , * , date_column : str | None = None , cost_column : str | None = None , filters : dict [ str , str ] | None = None , start : date | None = None , end : date | None = None )",73,92
+31,12,356,3,31,"reconcile@95-125@tradingagents/billing_reconcile.py","tradingagents/billing_reconcile.py","reconcile","reconcile( e3_dirs : list [ Path ] , billing_csv : Path | None = None , ** kwargs )",95,125
+2,1,10,0,3,"_job_registry@50-52@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_job_registry","_job_registry( )",50,52
+2,1,17,0,3,"_sessions@57-59@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_sessions","_sessions( )",57,59
+8,2,56,0,10,"_broker@62-71@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_broker","_broker( )",62,71
+3,1,28,0,5,"_decisions@74-78@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_decisions","_decisions( )",74,78
+3,1,26,0,5,"_proposals@81-85@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_proposals","_proposals( )",81,85
+3,4,49,1,5,"_clear_approval@88-92@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_clear_approval","_clear_approval( run_id : str )",88,92
+6,3,46,0,7,"_identity@95-101@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_identity","_identity( )",95,101
+25,6,183,0,25,"sign_in_panel@104-128@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","sign_in_panel","sign_in_panel( )",104,128
+3,2,27,0,3,"_current_job@131-133@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_current_job","_current_job( )",131,133
+34,12,338,2,35,"sidebar@137-171@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","sidebar","sidebar( broker , broker_error )",137,171
+30,10,299,0,31,"limits_panel@174-204@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","limits_panel","limits_panel( )",174,204
+15,4,205,2,15,"analyze_form@208-222@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","analyze_form","analyze_form( broker , busy : bool )",208,222
+29,9,291,5,30,"_start@225-254@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_start","_start( ticker_text , trade_date , analysts , rounds , broker )",225,254
+4,2,47,1,4,"_portfolio@257-260@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_portfolio","_portfolio( broker )",257,260
+17,7,180,1,17,"progress@265-281@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","progress","progress( job )",265,281
+55,21,498,1,56,"results@285-340@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","results","results( job )",285,340
+6,5,79,1,6,"_analysts@343-348@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_analysts","_analysts( result )",343,348
+11,5,89,1,11,"_research@351-361@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_research","_research( state )",351,361
+9,4,84,1,9,"_risk@364-372@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_risk","_risk( state )",364,372
+22,11,257,2,23,"failure_lines@375-397@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","failure_lines","failure_lines( run_id : str , failure : dict | None )",375,397
+8,3,65,1,9,"_e3_summary_for@400-408@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_e3_summary_for","_e3_summary_for( run_id : str )",400,408
+4,2,43,1,5,"cost_text@411-415@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","cost_text","cost_text( cost : dict )",411,415
+7,3,70,1,9,"e2_metric_text@418-426@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","e2_metric_text","e2_metric_text( usage : dict )",418,426
+27,11,297,1,27,"_metrics@429-455@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_metrics","_metrics( result )",429,455
+20,7,143,2,20,"paper_trade@462-481@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","paper_trade","paper_trade( result , analysis_timing = None )",462,481
+12,3,83,1,13,"_load_trade_panel@484-496@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_load_trade_panel","_load_trade_panel( result )",484,496
+9,5,149,3,9,"_account_metrics@499-507@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_account_metrics","_account_metrics( result , panel , limits )",499,507
+11,4,107,1,12,"_show_sent_order@510-521@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_show_sent_order","_show_sent_order( panel )",510,521
+12,5,116,1,13,"_show_trade_timing@524-536@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_show_trade_timing","_show_trade_timing( entry )",524,536
+12,5,110,4,14,"_show_rejection@539-552@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_show_rejection","_show_rejection( panel , result , decisions , identity )",539,552
+32,9,384,4,36,"_order_form@555-590@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_order_form","_order_form( panel , result , decisions , identity )",555,590
+13,5,154,7,13,"_order_buttons@593-605@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_order_buttons","_order_buttons( panel , result , broker , decisions , identity , order , analysis_timing = None )",593,605
+24,5,262,7,25,"_submit_order@608-632@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_submit_order","_submit_order( panel , result , broker , decisions , identity , order , analysis_timing = None )",608,632
+4,1,18,0,6,"_prewarm_worker@637-642@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","_prewarm_worker","_prewarm_worker( )",637,642
+33,12,184,0,36,"main@645-680@tradingagents/dashboard/app.py","tradingagents/dashboard/app.py","main","main( )",645,680
+2,1,13,1,2,"running@46-47@tradingagents/dashboard/jobs.py","tradingagents/dashboard/jobs.py","running","running( self )",46,47
+2,2,23,1,2,"elapsed@50-51@tradingagents/dashboard/jobs.py","tradingagents/dashboard/jobs.py","elapsed","elapsed( self )",50,51
+3,1,22,1,3,"log@53-55@tradingagents/dashboard/jobs.py","tradingagents/dashboard/jobs.py","log","log( self )",53,55
+4,1,38,1,4,"snapshot@57-60@tradingagents/dashboard/jobs.py","tradingagents/dashboard/jobs.py","snapshot","snapshot( self )",57,60
+21,13,212,2,22,"_event@62-83@tradingagents/dashboard/jobs.py","tradingagents/dashboard/jobs.py","_event","_event( self , event : service . AnalysisEvent )",62,83
+8,2,97,4,8,"_finish@85-92@tradingagents/dashboard/jobs.py","tradingagents/dashboard/jobs.py","_finish","_finish( self , status : str , result = None , error : str | None = None )",85,92
+7,7,76,1,7,"_text@95-101@tradingagents/dashboard/jobs.py","tradingagents/dashboard/jobs.py","_text","_text( content )",95,101
+19,6,183,0,22,"start_job.work@122-143@tradingagents/dashboard/jobs.py","tradingagents/dashboard/jobs.py","start_job.work","start_job.work( )",122,143
+13,4,126,2,43,"start_job@104-146@tradingagents/dashboard/jobs.py","tradingagents/dashboard/jobs.py","start_job","start_job( request : service . AnalysisRequest , * , run : Callable [ ... , service . AnalysisResult ] | None = None )",104,146
+7,5,70,1,8,"server_address@15-22@tradingagents/dashboard/launch.py","tradingagents/dashboard/launch.py","server_address","server_address( args : list [ str ] )",15,22
+15,5,115,0,15,"main@25-39@tradingagents/dashboard/launch.py","tradingagents/dashboard/launch.py","main","main( )",25,39
+2,3,26,1,2,"can_trade@50-51@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","can_trade","can_trade( self )",50,51
+23,10,298,5,27,"load_panel@61-87@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","load_panel","load_panel( result , broker : AlpacaPaperBroker , limits : op . OrderLimits , today : str | None = None , proposals : ProposalStore | None = None )",61,87
+3,1,26,2,4,"_with_record@90-93@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","_with_record","_with_record( panel : TradePanel , stored : dict )",90,93
+5,1,84,3,6,"record_proposal@96-101@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","record_proposal","record_proposal( panel : TradePanel , result , proposals : ProposalStore )",96,101
+27,13,300,7,28,"evaluate@104-131@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","evaluate","evaluate( panel : TradePanel , qty , confirmed : bool , stale_acknowledged : bool = False , * , order_type : op . OrderType | str = op . OrderType . LIMIT , limit_price : float | None = None , identity : auth . Identity | None = None )",104,131
+4,4,82,5,5,"_fields@134-138@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","_fields","_fields( panel : TradePanel , result , qty , limit_price , identity )",134,138
+3,1,64,6,5,"reject@141-145@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","reject","reject( panel : TradePanel , result , decisions : DecisionLog , * , identity : auth . Identity | None = None , qty = None , limit_price : float | None = None )",141,145
+3,1,49,4,4,"reconsider@148-151@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","reconsider","reconsider( panel : TradePanel , result , decisions : DecisionLog , * , identity : auth . Identity | None = None )",148,151
+6,2,91,9,6,"record_failure@154-159@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","record_failure","record_failure( decisions : DecisionLog | None , category : str , panel : TradePanel , result , * , qty = None , limit_price : float | None = None , identity : auth . Identity | None = None , problems = None , approval_decision_id : str | None = None )",154,159
+3,2,39,2,3,"submit.failed@179-181@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","submit.failed","submit.failed( category , problems )",179,181
+53,15,513,14,70,"submit@162-231@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","submit","submit( panel : TradePanel , result , broker : AlpacaPaperBroker , qty , * , confirmed : bool , identity : auth . Identity | None = None , approved_by : str | None = None , order_type : op . OrderType | str = op . OrderType . LIMIT , limit_price : float | None = None , stale_acknowledged : bool = False , today : str | None = None , decisions : DecisionLog | None = None , proposals : ProposalStore | None = None , analysis_timing : dict | None = None )",162,231
+8,4,62,1,8,"_duration_text@242-249@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","_duration_text","_duration_text( seconds )",242,249
+5,4,67,1,7,"timing_rows@252-258@tradingagents/dashboard/trade.py","tradingagents/dashboard/trade.py","timing_rows","timing_rows( entry : dict | None )",252,258
+2,1,12,0,2,"_windows@39-40@tradingagents/doctor.py","tradingagents/doctor.py","_windows","_windows( )",39,40
+5,2,32,1,5,"_has@43-47@tradingagents/doctor.py","tradingagents/doctor.py","_has","_has( module : str )",43,47
+2,1,18,1,2,"_install@50-51@tradingagents/doctor.py","tradingagents/doctor.py","_install","_install( module : str )",50,51
+19,7,156,2,20,"_doctor_check_environment@54-73@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_check_environment","_doctor_check_environment( add , root )",54,73
+7,5,71,1,7,"_doctor_providers@77-83@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_providers","_doctor_providers( config )",77,83
+9,9,111,2,9,"_doctor_check_packages@86-94@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_check_packages","_doctor_check_packages( add , config )",86,94
+6,6,74,3,7,"_doctor_check_key@97-103@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_check_key","_doctor_check_key( add , env , provider )",97,103
+6,6,68,4,6,"_doctor_check_credentials@106-111@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_check_credentials","_doctor_check_credentials( add , root , env , providers )",106,111
+9,9,112,2,9,"_doctor_check_trace_credentials@114-122@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_check_trace_credentials","_doctor_check_trace_credentials( add , env )",114,122
+8,6,95,4,8,"_doctor_check_pricing_file@125-132@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_check_pricing_file","_doctor_check_pricing_file( add , models , path , pricing_path )",125,132
+9,4,89,4,9,"_doctor_check_pricing@135-143@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_check_pricing","_doctor_check_pricing( add , config , root , env )",135,143
+3,1,27,4,3,"_doctor_check_e3@146-148@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_check_e3","_doctor_check_e3( add , config , root , env )",146,148
+15,8,152,3,16,"_doctor_check_models@151-166@tradingagents/doctor.py","tradingagents/doctor.py","_doctor_check_models","_doctor_check_models( add , config , env )",151,166
+13,4,153,3,15,"run_checks@169-183@tradingagents/doctor.py","tradingagents/doctor.py","run_checks","run_checks( config : dict | None = None , environ : dict | None = None , project_root : Path | None = None )",169,183
+9,6,99,0,10,"main@186-195@tradingagents/doctor.py","tradingagents/doctor.py","main","main( )",186,195
+5,4,44,1,5,"__post_init__@43-47@tradingagents/e1_adaptive.py","tradingagents/e1_adaptive.py","__post_init__","__post_init__( self )",43,47
+21,11,226,4,22,"recent_calls@64-85@tradingagents/e1_adaptive.py","tradingagents/e1_adaptive.py","recent_calls","recent_calls( model : str , history_dir : Path , thresholds : Thresholds , now : datetime | None = None )",64,85
+12,6,86,3,12,"_last_decision@88-99@tradingagents/e1_adaptive.py","tradingagents/e1_adaptive.py","_last_decision","_last_decision( log : Path , tier : str , model : str )",88,99
+36,24,537,5,37,"decide@102-138@tradingagents/e1_adaptive.py","tradingagents/e1_adaptive.py","decide","decide( config : dict , tier : str , history_dir : Path , thresholds : Thresholds | None = None , now : datetime | None = None )",102,138
+3,4,46,1,3,"thresholds_from@141-143@tradingagents/e1_adaptive.py","tradingagents/e1_adaptive.py","thresholds_from","thresholds_from( config : dict )",141,143
+12,8,163,3,13,"plan@146-158@tradingagents/e1_adaptive.py","tradingagents/e1_adaptive.py","plan","plan( config : dict , history_dir : Path | None = None , now : datetime | None = None )",146,158
+2,4,46,1,2,"_env@111-112@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_env","_env( names )",111,112
+3,2,36,1,3,"_base_url@115-117@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_base_url","_base_url( client )",115,117
+5,3,32,1,5,"_assert_paper@120-124@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_assert_paper","_assert_paper( client )",120,124
+6,3,43,2,6,"_number@127-132@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_number","_number( value , default : float = 0 . 0 )",127,132
+5,4,45,1,5,"_is_not_found@135-139@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_is_not_found","_is_not_found( exc : Exception )",135,139
+2,2,21,1,2,"_status@142-143@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_status","_status( value )",142,143
+2,1,19,2,2,"__init__@149-150@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","__init__","__init__( self , path : str | Path )",149,150
+2,1,23,2,2,"for_results_dir@153-154@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","for_results_dir","for_results_dir( cls , results_dir : str | Path )",153,154
+4,3,52,1,5,"entries@156-160@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","entries","entries( self )",156,160
+2,3,35,2,2,"for_order@162-163@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","for_order","for_order( self , client_order_id : str )",162,163
+3,4,46,2,3,"find@165-167@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","find","find( self , client_order_id : str )",165,167
+2,1,26,2,3,"append@169-171@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","append","append( self , entry : dict )",169,171
+3,1,28,1,3,"lock@173-175@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","lock","lock( self )",173,175
+9,3,108,6,11,"_order_request@178-188@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_order_request","_order_request( symbol : str , qty : int , side : Side , client_order_id : str , order_type : OrderType , limit_price : float | None )",178,188
+4,1,36,1,6,"_latest_trade_request@191-196@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_latest_trade_request","_latest_trade_request( symbol : str )",191,196
+4,1,49,5,6,"__init__@200-205@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","__init__","__init__( self , trading , data = None , ledger : OrderLedger | None = None , sessions = None )",200,205
+17,8,145,2,18,"from_env@208-225@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","from_env","from_env( cls , ledger : OrderLedger | None = None )",208,225
+15,5,158,1,15,"account@227-241@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","account","account( self )",227,241
+11,5,99,2,12,"long_position@243-254@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","long_position","long_position( self , symbol : str )",243,254
+13,5,138,1,14,"positions@256-269@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","positions","positions( self )",256,269
+2,3,25,1,2,"market_clock.stamp@277-278@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","market_clock.stamp","market_clock.stamp( value )",277,278
+9,2,86,1,11,"market_clock@271-281@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","market_clock","market_clock( self )",271,281
+10,6,112,2,10,"latest_price@283-292@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","latest_price","latest_price( self , symbol : str )",283,292
+7,3,49,2,7,"_existing@294-300@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_existing","_existing( self , client_order_id : str )",294,300
+68,17,659,6,95,"submit@302-396@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","submit","submit( self , order : ApprovedOrder , limits : OrderLimits | None = None , * , source : str = 'dashboard' , on_approved = None , analysis_timing : dict | None = None )",302,396
+12,5,168,3,12,"_receipt@399-410@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_receipt","_receipt( raw , order : ApprovedOrder , duplicate : bool )",399,410
+28,4,225,8,29,"_record@412-440@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_record","_record( self , event : str , order : ApprovedOrder , source : str , limits : OrderLimits , * , receipt : OrderReceipt | None = None , error : str | None = None , ** checked )",412,440
+8,3,58,1,9,"_effective_limits@443-451@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_effective_limits","_effective_limits( limits : OrderLimits | None )",443,451
+19,13,232,4,28,"_final_cap_check@454-481@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_final_cap_check","_final_cap_check( request , order : ApprovedOrder , price : float , caller_limits : OrderLimits | None )",454,481
+3,3,43,1,3,"_receipt_fields@484-486@tradingagents/execution/alpaca_paper.py","tradingagents/execution/alpaca_paper.py","_receipt_fields","_receipt_fields( entry : dict [ str , Any ] )",484,486
+2,1,14,0,3,"new_decision_id@51-53@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","new_decision_id","new_decision_id( )",51,53
+3,3,41,1,4,"_clean@56-59@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","_clean","_clean( problems )",56,59
+2,1,19,2,2,"__init__@63-64@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","__init__","__init__( self , path : str | Path )",63,64
+2,1,23,2,2,"for_results_dir@67-68@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","for_results_dir","for_results_dir( cls , results_dir : str | Path )",67,68
+8,5,86,2,9,"entries@70-78@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","entries","entries( self , proposal_id : str | None = None )",70,78
+2,3,39,2,2,"get@80-81@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","get","get( self , decision_id : str )",80,81
+2,3,40,2,2,"approvals@83-84@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","approvals","approvals( self , proposal_id : str | None = None )",83,84
+8,6,68,2,9,"rejection@86-94@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","rejection","rejection( self , proposal_id : str | None )",86,94
+2,4,40,2,2,"reconsiderations@96-97@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","reconsiderations","reconsiderations( self , proposal_id : str | None )",96,97
+23,8,210,13,23,"_entry@99-121@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","_entry","_entry( self , event : str , category : str , * , run_id : str , proposal_id : str | None , ticker : str , side : str | None , qty = None , limit_price = None , identity = None , problems = None , decision_id : str | None = None , approval_decision_id : str | None = None )",99,121
+2,1,26,2,3,"_append@123-125@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","_append","_append( self , entry : dict )",123,125
+9,2,86,2,10,"reject@127-136@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","reject","reject( self , ** fields )",127,136
+8,2,75,2,9,"reconsider@138-146@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","reconsider","reconsider( self , ** fields )",138,146
+17,5,188,3,23,"approve@148-170@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","approve","approve( self , order , * , identity = None )",148,170
+6,1,60,3,7,"failure@172-178@tradingagents/execution/decision_log.py","tradingagents/execution/decision_log.py","failure","failure( self , category : str , ** fields )",172,178
+2,1,13,0,2,"_now@85-86@tradingagents/execution/identity.py","tradingagents/execution/identity.py","_now","_now( )",85,86
+2,1,12,0,2,"_monotonic@89-90@tradingagents/execution/identity.py","tradingagents/execution/identity.py","_monotonic","_monotonic( )",89,90
+4,2,50,3,7,"_within@93-99@tradingagents/execution/identity.py","tradingagents/execution/identity.py","_within","_within( wall_since : datetime , mono_since : float , limit_seconds : float )",93,99
+2,2,38,0,2,"auth_required@102-103@tradingagents/execution/identity.py","tradingagents/execution/identity.py","auth_required","auth_required( )",102,103
+3,3,63,1,3,"_sign@106-108@tradingagents/execution/identity.py","tradingagents/execution/identity.py","_sign","_sign( identity : Identity )",106,108
+5,1,85,3,5,"_issue@111-115@tradingagents/execution/identity.py","tradingagents/execution/identity.py","_issue","_issue( subject : str , method : str , session : str = '' )",111,115
+2,2,29,1,3,"session_ref@118-120@tradingagents/execution/identity.py","tradingagents/execution/identity.py","session_ref","session_ref( token : str )",118,120
+6,3,53,2,6,"confirmed_recently@123-128@tradingagents/execution/identity.py","tradingagents/execution/identity.py","confirmed_recently","confirmed_recently( identity : Identity , seconds : int = STEP_UP_SECONDS )",123,128
+22,13,170,2,29,"verify_identity@131-159@tradingagents/execution/identity.py","tradingagents/execution/identity.py","verify_identity","verify_identity( identity , store : SessionStore | None = None )",131,159
+7,2,85,1,7,"hash_password@163-169@tradingagents/execution/identity.py","tradingagents/execution/identity.py","hash_password","hash_password( password : str )",163,169
+11,3,115,2,11,"check_password@172-182@tradingagents/execution/identity.py","tradingagents/execution/identity.py","check_password","check_password( password : str , stored : str )",172,182
+11,8,132,1,12,"load_users@185-196@tradingagents/execution/identity.py","tradingagents/execution/identity.py","load_users","load_users( path : str | Path | None = None )",185,196
+4,1,53,3,4,"__init__@202-205@tradingagents/execution/identity.py","tradingagents/execution/identity.py","__init__","__init__( self , max_failures : int = MAX_FAILURES , lockout_seconds : float = LOCKOUT_SECONDS )",202,205
+6,4,70,2,6,"check@207-212@tradingagents/execution/identity.py","tradingagents/execution/identity.py","check","check( self , key : str )",207,212
+3,1,36,2,3,"failed@214-216@tradingagents/execution/identity.py","tradingagents/execution/identity.py","failed","failed( self , key : str )",214,216
+3,1,26,2,3,"succeeded@218-220@tradingagents/execution/identity.py","tradingagents/execution/identity.py","succeeded","succeeded( self , key : str )",218,220
+8,6,77,3,9,"_check_password_for@227-235@tradingagents/execution/identity.py","tradingagents/execution/identity.py","_check_password_for","_check_password_for( username : str , password : str , users : Mapping [ str , str ] )",227,235
+20,9,192,5,21,"sign_in_with_password@238-258@tradingagents/execution/identity.py","tradingagents/execution/identity.py","sign_in_with_password","sign_in_with_password( username : str , password : str , users : Mapping [ str , str ] | None = None , throttle : LoginThrottle | None = None , store : SessionStore | None = None )",238,258
+18,6,173,4,23,"confirm_password@261-283@tradingagents/execution/identity.py","tradingagents/execution/identity.py","confirm_password","confirm_password( identity : Identity , password : str , users : Mapping [ str , str ] | None = None , store : SessionStore | None = None )",261,283
+8,1,67,2,8,"__init__@294-301@tradingagents/execution/identity.py","tradingagents/execution/identity.py","__init__","__init__( self , path : str | Path )",294,301
+6,2,43,1,7,"default@304-310@tradingagents/execution/identity.py","tradingagents/execution/identity.py","default","default( cls )",304,310
+3,1,24,1,4,"_db@312-315@tradingagents/execution/identity.py","tradingagents/execution/identity.py","_db","_db( self )",312,315
+2,1,14,0,2,"_ts@318-319@tradingagents/execution/identity.py","tradingagents/execution/identity.py","_ts","_ts( )",318,319
+9,1,84,3,9,"open@322-330@tradingagents/execution/identity.py","tradingagents/execution/identity.py","open","open( self , subject : str , method : str )",322,330
+2,1,36,3,2,"check@332-333@tradingagents/execution/identity.py","tradingagents/execution/identity.py","check","check( self , token : str , * , touch : bool = True )",332,333
+28,11,192,3,28,"check_ref@335-362@tradingagents/execution/identity.py","tradingagents/execution/identity.py","check_ref","check_ref( self , ref : str , * , touch : bool = True )",335,362
+3,1,34,2,3,"revoke@364-366@tradingagents/execution/identity.py","tradingagents/execution/identity.py","revoke","revoke( self , token : str )",364,366
+9,3,101,2,9,"check_rate@369-377@tradingagents/execution/identity.py","tradingagents/execution/identity.py","check_rate","check_rate( self , key : str )",369,377
+5,2,59,3,5,"record_attempt@379-383@tradingagents/execution/identity.py","tradingagents/execution/identity.py","record_attempt","record_attempt( self , key : str , ok : bool )",379,383
+14,6,179,3,15,"add_user@386-400@tradingagents/execution/identity.py","tradingagents/execution/identity.py","add_user","add_user( path : str | Path , username : str , password : str )",386,400
+22,9,193,1,23,"main@403-425@tradingagents/execution/identity.py","tradingagents/execution/identity.py","main","main( argv : list [ str ] | None = None )",403,425
+2,1,13,0,2,"_now@79-80@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","_now","_now( )",79,80
+2,1,12,0,2,"_monotonic@83-84@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","_monotonic","_monotonic( )",83,84
+3,1,35,2,3,"__init__@100-102@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","__init__","__init__( self , problems : list [ str ] )",100,102
+2,1,18,1,2,"proposal_id@132-133@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","proposal_id","proposal_id( self )",132,133
+4,4,83,1,4,"_signature@136-139@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","_signature","_signature( order : ApprovedOrder )",136,139
+24,12,193,1,32,"verify_approval@142-173@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","verify_approval","verify_approval( order : ApprovedOrder )",142,173
+2,4,35,1,2,"_is_price@176-177@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","_is_price","_is_price( value )",176,177
+12,6,87,1,13,"limit_price_problems@180-192@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","limit_price_problems","limit_price_problems( limit_price )",180,192
+7,5,79,4,13,"worst_case_price@195-207@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","worst_case_price","worst_case_price( side : Side , order_type : OrderType , price : float | None , limit_price : float | None )",195,207
+33,17,307,9,38,"check_order@210-247@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","check_order","check_order( proposal : OrderProposal , qty , price , * , buying_power : float , held_long_qty : float , limits : OrderLimits , order_type : OrderType | str = OrderType . LIMIT , limit_price : float | None = None , market_open : bool | None = None )",210,247
+41,17,456,17,49,"approve@250-298@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","approve","approve( proposal : OrderProposal , qty , price , * , run_id : str , buying_power : float , held_long_qty : float , limits : OrderLimits , confirmed : bool , identity : auth . Identity | None = None , approved_by : str | None = None , order_type : OrderType | str = OrderType . LIMIT , limit_price : float | None = None , market_open : bool | None = None , trade_date : str | None = None , today : str | None = None , stale_acknowledged : bool = False , decision_id : str = '' )",250,298
+2,1,48,3,3,"exceeds@301-303@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","exceeds","exceeds( qty : int , price : float , limit : float )",301,303
+6,6,57,1,7,"whole_shares@306-312@tradingagents/execution/order_policy.py","tradingagents/execution/order_policy.py","whole_shares","whole_shares( qty )",306,312
+2,1,13,0,2,"utc_now@40-41@tradingagents/execution/trade_timing.py","tradingagents/execution/trade_timing.py","utc_now","utc_now( )",40,41
+8,4,69,1,9,"stamp@44-52@tradingagents/execution/trade_timing.py","tradingagents/execution/trade_timing.py","stamp","stamp( moment : datetime | float | None )",44,52
+8,5,51,1,8,"_parse@55-62@tradingagents/execution/trade_timing.py","tradingagents/execution/trade_timing.py","_parse","_parse( value : Any )",55,62
+2,1,41,2,3,"analysis_window@65-67@tradingagents/execution/trade_timing.py","tradingagents/execution/trade_timing.py","analysis_window","analysis_window( started_at : float | None , completed_at : float | None )",65,67
+14,9,196,3,17,"measurements@70-86@tradingagents/execution/trade_timing.py","tradingagents/execution/trade_timing.py","measurements","measurements( analysis : Mapping [ str , Any ] | None , order_submitted_at : datetime , broker_acknowledged_at : datetime )",70,86
+7,3,64,1,7,"describe@45-51@tradingagents/llm_clients/provider_errors.py","tradingagents/llm_clients/provider_errors.py","describe","describe( self )",45,51
+15,6,100,2,15,"_retry_after@54-68@tradingagents/llm_clients/provider_errors.py","tradingagents/llm_clients/provider_errors.py","_retry_after","_retry_after( error : BaseException , text : str )",54,68
+16,15,191,1,18,"classify@71-88@tradingagents/llm_clients/provider_errors.py","tradingagents/llm_clients/provider_errors.py","classify","classify( error : BaseException )",71,88
+7,6,71,2,8,"hint_for@105-112@tradingagents/llm_clients/provider_errors.py","tradingagents/llm_clients/provider_errors.py","hint_for","hint_for( category : str , error : BaseException | None = None )",105,112
+12,7,64,1,13,"policy_for@41-53@tradingagents/llm_clients/retry_policy.py","tradingagents/llm_clients/retry_policy.py","policy_for","policy_for( provider : str | None )",41,53
+9,4,56,2,10,"max_retries_value@56-65@tradingagents/llm_clients/retry_policy.py","tradingagents/llm_clients/retry_policy.py","max_retries_value","max_retries_value( provider : str | None , retries : int )",56,65
+2,3,38,2,3,"tier_provider@68-70@tradingagents/llm_clients/retry_policy.py","tradingagents/llm_clients/retry_policy.py","tier_provider","tier_provider( config : dict , tier : str )",68,70
+2,1,14,0,3,"new_request_id@48-50@tradingagents/mcp_audit.py","tradingagents/mcp_audit.py","new_request_id","new_request_id( )",48,50
+2,1,20,0,2,"_now@53-54@tradingagents/mcp_audit.py","tradingagents/mcp_audit.py","_now","_now( )",53,54
+6,5,57,1,7,"_short@57-63@tradingagents/mcp_audit.py","tradingagents/mcp_audit.py","_short","_short( value : Any )",57,63
+14,14,194,3,16,"safe_arguments@66-81@tradingagents/mcp_audit.py","tradingagents/mcp_audit.py","safe_arguments","safe_arguments( tool : str , arguments : dict [ str , Any ] , * , validated : bool = True )",66,81
+24,8,206,4,25,"finish@97-121@tradingagents/mcp_audit.py","tradingagents/mcp_audit.py","finish","finish( self , status : str , error_category : str | None = None , * , run_id : str | None = None )",97,121
+5,2,38,1,6,"log_path@124-129@tradingagents/mcp_audit.py","tradingagents/mcp_audit.py","log_path","log_path( results_dir : str | Path | None = None )",124,129
+2,1,33,1,2,"entries@132-133@tradingagents/mcp_audit.py","tradingagents/mcp_audit.py","entries","entries( results_dir : str | Path | None = None )",132,133
+2,1,19,0,2,"results_dir@74-75@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","results_dir","results_dir( )",74,75
+10,7,108,0,10,"visible_sources@78-87@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","visible_sources","visible_sources( )",78,87
+5,3,42,1,5,"_run_id@90-94@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","_run_id","_run_id( run_id : Any )",90,94
+10,4,77,1,10,"load_run@97-106@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","load_run","load_run( run_id : Any )",97,106
+6,4,39,0,6,"_limit_chars@109-114@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","_limit_chars","_limit_chars( )",109,114
+5,3,58,2,5,"_truncate@117-121@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","_truncate","_truncate( text : str | None , limit : int )",117,121
+3,2,54,1,3,"_identity@124-126@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","_identity","_identity( record : dict [ str , Any ] )",124,126
+8,3,101,1,8,"_cost@129-136@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","_cost","_cost( record : dict [ str , Any ] )",129,136
+9,5,93,1,9,"_e3_summary@139-147@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","_e3_summary","_e3_summary( record : dict [ str , Any ] )",139,147
+40,19,347,2,40,"get_report@151-190@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","get_report","get_report( run_id : Any , section : Any = None )",151,190
+35,17,358,1,36,"get_run_metrics@205-240@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","get_run_metrics","get_run_metrics( run_id : Any )",205,240
+21,9,217,1,21,"list_recent_runs@244-264@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","list_recent_runs","list_recent_runs( limit : Any = DEFAULT_RECENT )",244,264
+45,14,405,2,47,"propose_trade@268-314@tradingagents/mcp_read_tools.py","tradingagents/mcp_read_tools.py","propose_trade","propose_trade( run_id : Any , * , today : str | None = None )",268,314
+4,1,31,1,4,"read_annotations@117-120@tradingagents/mcp_server.py","tradingagents/mcp_server.py","read_annotations","read_annotations( title : str )",117,120
+6,4,43,2,6,"_env_float@142-147@tradingagents/mcp_server.py","tradingagents/mcp_server.py","_env_float","_env_float( name : str , default : float )",142,147
+5,3,58,2,5,"_truncate@150-154@tradingagents/mcp_server.py","tradingagents/mcp_server.py","_truncate","_truncate( text : str | None , limit : int )",150,154
+9,2,69,1,11,"request_budget@165-175@tradingagents/mcp_server.py","tradingagents/mcp_server.py","request_budget","request_budget( analysts : int )",165,175
+22,5,182,5,24,"build_request@178-201@tradingagents/mcp_server.py","tradingagents/mcp_server.py","build_request","build_request( ticker : str , trade_date : str | None = None , analysts : list [ str ] | None = None , run_id : str | None = None , deadline = None )",178,201
+29,11,300,3,30,"summarize@204-233@tradingagents/mcp_server.py","tradingagents/mcp_server.py","summarize","summarize( result : service . AnalysisResult , include_reports : bool = False , max_chars : int | None = None )",204,233
+11,3,97,1,13,"_e3_cost@236-248@tradingagents/mcp_server.py","tradingagents/mcp_server.py","_e3_cost","_e3_cost( result : service . AnalysisResult )",236,248
+2,2,24,1,2,"_budget_view@255-256@tradingagents/mcp_server.py","tradingagents/mcp_server.py","_budget_view","_budget_view( budget : dict )",255,256
+26,12,239,2,28,"failure_details@263-290@tradingagents/mcp_server.py","tradingagents/mcp_server.py","failure_details","failure_details( exc : BaseException , run_id : str | None )",263,290
+9,3,90,3,10,"failure_message@293-302@tradingagents/mcp_server.py","tradingagents/mcp_server.py","failure_message","failure_message( exc : BaseException , run_id : str | None , lead : str = 'analysis failed' )",293,302
+5,4,53,1,5,"analyze_stock_sync.on_event@336-340@tradingagents/mcp_server.py","tradingagents/mcp_server.py","analyze_stock_sync.on_event","analyze_stock_sync.on_event( event : service . AnalysisEvent )",336,340
+25,4,172,9,39,"analyze_stock_sync@305-343@tradingagents/mcp_server.py","tradingagents/mcp_server.py","analyze_stock_sync","analyze_stock_sync( ticker : str , trade_date : str | None = None , analysts : list [ str ] | None = None , include_reports : bool = False , * , on_progress : Callable [ [ int , int , str ] , None ] | None = None , cancel : threading . Event | None = None , run = None , run_id : str | None = None , deadline = None , )",305,343
+4,3,47,2,4,"api_key_verifier.verify_token@351-354@tradingagents/mcp_server.py","tradingagents/mcp_server.py","api_key_verifier.verify_token","api_key_verifier.verify_token( self , presented : str )",351,354
+5,1,31,1,11,"api_key_verifier@346-356@tradingagents/mcp_server.py","tradingagents/mcp_server.py","api_key_verifier","api_key_verifier( token : str )",346,356
+3,1,59,5,3,"__init__@362-364@tradingagents/mcp_server.py","tradingagents/mcp_server.py","__init__","__init__( self , error : Exception , status : str , category : str , * , ran : bool = True )",362,364
+24,5,192,5,29,"create_server.analyze_stock@380-408@tradingagents/mcp_server.py","tradingagents/mcp_server.py","create_server.analyze_stock","create_server.analyze_stock( ticker : str , ctx : Context , trade_date : str | None = None , analysts : list [ str ] | None = None , include_reports : Annotated [ bool , Field ( strict = True ) ] = False , )",380,408
+5,2,53,3,6,"create_server.create_server._analyze.progress@419-424@tradingagents/mcp_server.py","tradingagents/mcp_server.py","create_server.create_server._analyze.progress","create_server.create_server._analyze.progress( done : int , total : int , label : str )",419,424
+37,11,348,7,46,"create_server._analyze@410-455@tradingagents/mcp_server.py","tradingagents/mcp_server.py","create_server._analyze","create_server._analyze( ticker , ctx , trade_date , analysts , include_reports , cancel , run_id )",410,455
+31,9,284,4,34,"create_server.read_tool@457-490@tradingagents/mcp_server.py","tradingagents/mcp_server.py","create_server.read_tool","create_server.read_tool( name : str , function , * args , arguments : dict )",457,490
+3,1,44,2,4,"create_server.get_report@501-504@tradingagents/mcp_server.py","tradingagents/mcp_server.py","create_server.get_report","create_server.get_report( run_id : str , section : str | None = None )",501,504
+3,1,30,1,4,"create_server.get_run_metrics@508-511@tradingagents/mcp_server.py","tradingagents/mcp_server.py","create_server.get_run_metrics","create_server.get_run_metrics( run_id : str )",508,511
+3,1,34,1,4,"create_server.list_recent_runs@515-518@tradingagents/mcp_server.py","tradingagents/mcp_server.py","create_server.list_recent_runs","create_server.list_recent_runs( limit : RecentLimit = mcp_read_tools . DEFAULT_RECENT )",515,518
+3,1,30,1,4,"create_server.propose_trade@522-525@tradingagents/mcp_server.py","tradingagents/mcp_server.py","create_server.propose_trade","create_server.propose_trade( run_id : str )",522,525
+27,2,261,3,161,"create_server@367-527@tradingagents/mcp_server.py","tradingagents/mcp_server.py","create_server","create_server( * , auth = None , timeout : float | None = None , run = None )",367,527
+8,4,52,1,11,"is_loopback@534-544@tradingagents/mcp_server.py","tradingagents/mcp_server.py","is_loopback","is_loopback( host : str )",534,544
+24,11,180,5,30,"http_exposure_problems@547-576@tradingagents/mcp_server.py","tradingagents/mcp_server.py","http_exposure_problems","http_exposure_problems( host : str , token : str , * , allow_remote : bool , tls_cert : str | None , tls_key : str | None )",547,576
+31,8,311,1,35,"main@579-613@tradingagents/mcp_server.py","tradingagents/mcp_server.py","main","main( argv : list [ str ] | None = None )",579,613
+16,8,190,1,18,"load_decisions@64-81@tradingagents/offline_backtest.py","tradingagents/offline_backtest.py","load_decisions","load_decisions( paths : list [ Path ] )",64,81
+9,3,91,1,10,"load_closes@84-93@tradingagents/offline_backtest.py","tradingagents/offline_backtest.py","load_closes","load_closes( path : Path )",84,93
+7,5,74,3,8,"_forward@96-103@tradingagents/offline_backtest.py","tradingagents/offline_backtest.py","_forward","_forward( closes : list [ tuple [ str , float ] ] , after : str , horizon : int )",96,103
+21,13,283,5,21,"score@106-126@tradingagents/offline_backtest.py","tradingagents/offline_backtest.py","score","score( decision : Decision , closes : list [ tuple [ str , float ] ] | None , horizon : int , * , benchmark : list [ tuple [ str , float ] ] | None = None , hold_band : float = 0 . 02 )",106,126
+10,7,196,1,11,"consistency@139-149@tradingagents/offline_backtest.py","tradingagents/offline_backtest.py","consistency","consistency( decisions : list [ Decision ] )",139,149
+20,18,370,5,20,"evaluate@152-171@tradingagents/offline_backtest.py","tradingagents/offline_backtest.py","evaluate","evaluate( decisions : list [ Decision ] , prices : dict [ str , list [ tuple [ str , float ] ] ] , horizons = ( 1 , 5 , 10 ) , * , benchmark : list [ tuple [ str , float ] ] | None = None , hold_band : float = 0 . 02 )",152,171
+7,3,66,2,7,"prices_from_dir@174-180@tradingagents/offline_backtest.py","tradingagents/offline_backtest.py","prices_from_dir","prices_from_dir( directory : Path , tickers : set [ str ] )",174,180
+2,1,18,1,2,"proposals_dir@35-36@tradingagents/proposal_store.py","tradingagents/proposal_store.py","proposals_dir","proposals_dir( results_dir : str | Path )",35,36
+25,6,206,7,25,"build@39-63@tradingagents/proposal_store.py","tradingagents/proposal_store.py","build","build( proposal : trade_rules . OrderProposal , * , run_id : str , trade_date : str | None , asset_type : str | None , source : str , max_notional : float | None = None , stale : bool | None = None )",39,63
+2,1,19,2,2,"__init__@67-68@tradingagents/proposal_store.py","tradingagents/proposal_store.py","__init__","__init__( self , results_dir : str | Path )",67,68
+2,1,18,2,2,"for_results_dir@71-72@tradingagents/proposal_store.py","tradingagents/proposal_store.py","for_results_dir","for_results_dir( cls , results_dir : str | Path )",71,72
+4,2,37,2,4,"_path@74-77@tradingagents/proposal_store.py","tradingagents/proposal_store.py","_path","_path( self , proposal_id : str )",74,77
+17,5,183,2,21,"record@79-99@tradingagents/proposal_store.py","tradingagents/proposal_store.py","record","record( self , record : dict [ str , Any ] )",79,99
+10,5,95,2,10,"load@101-110@tradingagents/proposal_store.py","tradingagents/proposal_store.py","load","load( self , proposal_id : str )",101,110
+10,4,68,2,10,"for_run@112-121@tradingagents/proposal_store.py","tradingagents/proposal_store.py","for_run","for_run( self , run_id : str )",112,121
+5,7,79,1,5,"__post_init__@65-69@tradingagents/run_budget.py","tradingagents/run_budget.py","__post_init__","__post_init__( self )",65,69
+2,2,21,1,2,"active@72-73@tradingagents/run_budget.py","tradingagents/run_budget.py","active","active( self )",72,73
+7,4,62,1,7,"describe@75-81@tradingagents/run_budget.py","tradingagents/run_budget.py","describe","describe( self )",75,81
+10,5,67,3,10,"dashboard_budget_from_env.read@90-99@tradingagents/run_budget.py","tradingagents/run_budget.py","dashboard_budget_from_env.read","dashboard_budget_from_env.read( name , default , kind )",90,99
+4,2,41,0,19,"dashboard_budget_from_env@84-102@tradingagents/run_budget.py","tradingagents/run_budget.py","dashboard_budget_from_env","dashboard_budget_from_env( )",84,102
+2,1,40,3,5,"expected_llm_calls@108-112@tradingagents/run_budget.py","tradingagents/run_budget.py","expected_llm_calls","expected_llm_calls( analysts : int , debate_rounds : int = 1 , risk_rounds : int = 1 )",108,112
+2,1,38,3,4,"call_limit_for@115-118@tradingagents/run_budget.py","tradingagents/run_budget.py","call_limit_for","call_limit_for( analysts : int , debate_rounds : int = 1 , risk_rounds : int = 1 )",115,118
+10,5,67,0,11,"default_cost_ceiling@121-131@tradingagents/run_budget.py","tradingagents/run_budget.py","default_cost_ceiling","default_cost_ceiling( )",121,131
+21,10,173,5,27,"dashboard_budget@134-160@tradingagents/run_budget.py","tradingagents/run_budget.py","dashboard_budget","dashboard_budget( analysts : int , debate_rounds : int = 1 , risk_rounds : int = 1 , * , cost_ceiling : float | None = None , approved : bool = False )",134,160
+10,5,70,3,12,"_read_limit@163-174@tradingagents/run_budget.py","tradingagents/run_budget.py","_read_limit","_read_limit( name : str , default , kind )",163,174
+5,2,67,3,11,"mcp_budget@177-187@tradingagents/run_budget.py","tradingagents/run_budget.py","mcp_budget","mcp_budget( analysts : int , debate_rounds : int = 1 , risk_rounds : int = 1 )",177,187
+7,7,93,0,8,"load_pricing@190-197@tradingagents/run_budget.py","tradingagents/run_budget.py","load_pricing","load_pricing( )",190,197
+4,5,63,3,5,"check_pricing@200-204@tradingagents/run_budget.py","tradingagents/run_budget.py","check_pricing","check_pricing( budget : RunBudget | None , pricing : dict | None = None , * , cost_env : str = COST_ENV )",200,204
+19,2,170,5,20,"__init__@213-232@tradingagents/run_budget.py","tradingagents/run_budget.py","__init__","__init__( self , budget : RunBudget , cancel : threading . Event , pricing : dict | None = None , on_exhausted = None )",213,232
+2,1,19,1,2,"charged_usd@235-236@tradingagents/run_budget.py","tradingagents/run_budget.py","charged_usd","charged_usd( self )",235,236
+6,2,70,2,7,"_price@239-245@tradingagents/run_budget.py","tradingagents/run_budget.py","_price","_price( self , model : str )",239,245
+4,2,46,3,4,"_cost@248-251@tradingagents/run_budget.py","tradingagents/run_budget.py","_cost","_cost( price : dict | None , tokens_in : int , tokens_out : int )",248,251
+33,13,281,5,34,"_admit@254-287@tradingagents/run_budget.py","tradingagents/run_budget.py","_admit","_admit( self , run_id : Any , serialized , metadata , text_chars : int )",254,287
+3,4,61,6,3,"on_chat_model_start@289-291@tradingagents/run_budget.py","tradingagents/run_budget.py","on_chat_model_start","on_chat_model_start( self , serialized , messages , * , run_id , metadata = None , ** kwargs )",289,291
+2,3,44,6,2,"on_llm_start@293-294@tradingagents/run_budget.py","tradingagents/run_budget.py","on_llm_start","on_llm_start( self , serialized , prompts , * , run_id , metadata = None , ** kwargs )",293,294
+6,2,42,5,6,"_charge_reported@297-302@tradingagents/run_budget.py","tradingagents/run_budget.py","_charge_reported","_charge_reported( self , price , priced , tokens_in , tokens_out )",297,302
+12,4,103,4,13,"on_llm_end@304-316@tradingagents/run_budget.py","tradingagents/run_budget.py","on_llm_end","on_llm_end( self , response , * , run_id , ** kwargs )",304,316
+14,5,136,4,17,"on_llm_error@318-334@tradingagents/run_budget.py","tradingagents/run_budget.py","on_llm_error","on_llm_error( self , error , * , run_id , ** kwargs )",318,334
+31,4,235,1,33,"snapshot@337-369@tradingagents/run_budget.py","tradingagents/run_budget.py","snapshot","snapshot( self )",337,369
+26,11,250,1,27,"describe_snapshot@372-398@tradingagents/run_budget.py","tradingagents/run_budget.py","describe_snapshot","describe_snapshot( snapshot : dict | None )",372,398
+12,8,137,1,12,"__post_init__@62-73@tradingagents/run_deadline.py","tradingagents/run_deadline.py","__post_init__","__post_init__( self )",62,73
+2,1,18,1,3,"elapsed@75-77@tradingagents/run_deadline.py","tradingagents/run_deadline.py","elapsed","elapsed( self )",75,77
+2,2,24,1,3,"analysis_at@80-82@tradingagents/run_deadline.py","tradingagents/run_deadline.py","analysis_at","analysis_at( self )",80,82
+2,2,27,1,2,"remaining@84-85@tradingagents/run_deadline.py","tradingagents/run_deadline.py","remaining","remaining( self )",84,85
+2,2,24,1,2,"passed@87-88@tradingagents/run_deadline.py","tradingagents/run_deadline.py","passed","passed( self )",87,88
+2,1,21,1,3,"for_handoff@90-92@tradingagents/run_deadline.py","tradingagents/run_deadline.py","for_handoff","for_handoff( self )",90,92
+4,2,38,1,5,"adopted@94-98@tradingagents/run_deadline.py","tradingagents/run_deadline.py","adopted","adopted( self )",94,98
+9,5,73,1,9,"describe@100-108@tradingagents/run_deadline.py","tradingagents/run_deadline.py","describe","describe( self )",100,108
+10,5,73,2,10,"_seconds@111-120@tradingagents/run_deadline.py","tradingagents/run_deadline.py","_seconds","_seconds( name : str , default : float )",111,120
+6,2,71,2,8,"interactive_deadline@123-130@tradingagents/run_deadline.py","tradingagents/run_deadline.py","interactive_deadline","interactive_deadline( started_at : float | None = None , started_mono : float | None = None )",123,130
+8,1,88,4,8,"__init__@139-146@tradingagents/run_deadline.py","tradingagents/run_deadline.py","__init__","__init__( self , deadline : RunDeadline , cancel : threading . Event , on_exhausted = None )",139,146
+8,3,62,3,8,"trip@148-155@tradingagents/run_deadline.py","tradingagents/run_deadline.py","trip","trip( self , which : str , reason : str )",148,155
+5,3,58,1,6,"check_analysis@157-162@tradingagents/run_deadline.py","tradingagents/run_deadline.py","check_analysis","check_analysis( self )",157,162
+17,8,134,3,18,"_admit@164-181@tradingagents/run_deadline.py","tradingagents/run_deadline.py","_admit","_admit( self , run_id , parent_run_id )",164,181
+2,1,28,6,2,"on_chat_model_start@183-184@tradingagents/run_deadline.py","tradingagents/run_deadline.py","on_chat_model_start","on_chat_model_start( self , serialized , messages , * , run_id , parent_run_id = None , ** kwargs )",183,184
+2,1,28,6,2,"on_llm_start@186-187@tradingagents/run_deadline.py","tradingagents/run_deadline.py","on_llm_start","on_llm_start( self , serialized , prompts , * , run_id , parent_run_id = None , ** kwargs )",186,187
+6,1,77,1,6,"snapshot@189-194@tradingagents/run_deadline.py","tradingagents/run_deadline.py","snapshot","snapshot( self )",189,194
+7,3,78,1,8,"outcome@197-204@tradingagents/run_deadline.py","tradingagents/run_deadline.py","outcome","outcome( deadline : RunDeadline | None )",197,204
+7,1,43,1,7,"__init__@14-20@tradingagents/run_stats.py","tradingagents/run_stats.py","__init__","__init__( self )",14,20
+8,1,40,4,9,"on_llm_start@22-30@tradingagents/run_stats.py","tradingagents/run_stats.py","on_llm_start","on_llm_start( self , serialized : dict [ str , Any ] , prompts : list [ str ] , ** kwargs : Any , )",22,30
+8,1,43,4,9,"on_chat_model_start@32-40@tradingagents/run_stats.py","tradingagents/run_stats.py","on_chat_model_start","on_chat_model_start( self , serialized : dict [ str , Any ] , messages : list [ list [ Any ] ] , ** kwargs : Any , )",32,40
+14,6,106,3,17,"on_llm_end@42-58@tradingagents/run_stats.py","tradingagents/run_stats.py","on_llm_end","on_llm_end( self , response : LLMResult , ** kwargs : Any )",42,58
+8,1,37,4,9,"on_tool_start@60-68@tradingagents/run_stats.py","tradingagents/run_stats.py","on_tool_start","on_tool_start( self , serialized : dict [ str , Any ] , input_str : str , ** kwargs : Any , )",60,68
+8,1,45,1,9,"get_stats@70-78@tradingagents/run_stats.py","tradingagents/run_stats.py","get_stats","get_stats( self )",70,78
+2,2,26,1,2,"is_valid_run_id@49-50@tradingagents/run_store.py","tradingagents/run_store.py","is_valid_run_id","is_valid_run_id( run_id : Any )",49,50
+2,1,18,1,2,"runs_dir@53-54@tradingagents/run_store.py","tradingagents/run_store.py","runs_dir","runs_dir( results_dir : str | Path )",53,54
+7,3,52,1,7,"_text@57-63@tradingagents/run_store.py","tradingagents/run_store.py","_text","_text( value : Any )",57,63
+14,9,198,1,15,"reports_from_state@66-80@tradingagents/run_store.py","tradingagents/run_store.py","reports_from_state","reports_from_state( state : Mapping [ str , Any ] )",66,80
+28,6,262,16,30,"build_record@83-112@tradingagents/run_store.py","tradingagents/run_store.py","build_record","build_record( * , run_id : str , source : str , status : str , ticker : str , trade_date : str , asset_type : str | None , analysts , usage : Mapping [ str , Any ] | None , rating : str | None = None , needs_review : bool | None = None , final_state : Mapping [ str , Any ] | None = None , e1_events : list [ str ] | None = None , e3_summary_path : str | Path | None = None , error : str | None = None , error_category : str | None = None , started_at : str | None = None )",83,112
+22,4,177,2,23,"save@115-137@tradingagents/run_store.py","tradingagents/run_store.py","save","save( results_dir : str | Path , record : Mapping [ str , Any ] )",115,137
+11,6,117,2,12,"load@140-151@tradingagents/run_store.py","tradingagents/run_store.py","load","load( results_dir : str | Path , run_id : str )",140,151
+18,9,151,2,19,"recent@154-172@tradingagents/run_store.py","tradingagents/run_store.py","recent","recent( results_dir : str | Path , limit : int )",154,172
+5,2,26,1,5,"_mtime@175-179@tradingagents/run_store.py","tradingagents/run_store.py","_mtime","_mtime( path : Path )",175,179
+7,1,77,5,7,"__init__@93-99@tradingagents/service.py","tradingagents/service.py","__init__","__init__( self , run_id : str , stage : str , in_flight_model_calls : int = 0 , prevented_calls : int = 0 )",93,99
+9,4,71,1,9,"_message@101-109@tradingagents/service.py","tradingagents/service.py","_message","_message( self )",101,109
+3,1,38,1,4,"mark_released@111-114@tradingagents/service.py","tradingagents/service.py","mark_released","mark_released( self )",111,114
+4,2,55,6,4,"__init__@121-124@tradingagents/service.py","tradingagents/service.py","__init__","__init__( self , run_id : str , stage : str , in_flight_model_calls : int = 0 , prevented_calls : int = 0 , budget : dict | None = None )",121,124
+5,2,51,1,5,"_message@126-130@tradingagents/service.py","tradingagents/service.py","_message","_message( self )",126,130
+4,2,55,6,4,"__init__@137-140@tradingagents/service.py","tradingagents/service.py","__init__","__init__( self , run_id : str , stage : str , in_flight_model_calls : int = 0 , prevented_calls : int = 0 , deadline : dict | None = None )",137,140
+5,2,51,1,5,"_message@142-146@tradingagents/service.py","tradingagents/service.py","_message","_message( self )",142,146
+6,1,42,2,6,"__init__@168-173@tradingagents/service.py","tradingagents/service.py","__init__","__init__( self , cancel : threading . Event )",168,173
+5,2,37,2,5,"_gate@175-179@tradingagents/service.py","tradingagents/service.py","_gate","_gate( self , what : str )",175,179
+4,1,28,4,4,"on_chat_model_start@181-184@tradingagents/service.py","tradingagents/service.py","on_chat_model_start","on_chat_model_start( self , serialized , messages , ** kwargs )",181,184
+4,1,28,4,4,"on_llm_start@186-189@tradingagents/service.py","tradingagents/service.py","on_llm_start","on_llm_start( self , serialized , prompts , ** kwargs )",186,189
+3,1,26,1,3,"_ended@191-193@tradingagents/service.py","tradingagents/service.py","_ended","_ended( self )",191,193
+2,1,15,3,2,"on_llm_end@195-196@tradingagents/service.py","tradingagents/service.py","on_llm_end","on_llm_end( self , response , ** kwargs )",195,196
+2,1,15,3,2,"on_llm_error@198-199@tradingagents/service.py","tradingagents/service.py","on_llm_error","on_llm_error( self , error , ** kwargs )",198,199
+2,1,18,4,2,"on_tool_start@201-202@tradingagents/service.py","tradingagents/service.py","on_tool_start","on_tool_start( self , serialized , input_str , ** kwargs )",201,202
+4,1,26,1,4,"__init__@208-211@tradingagents/service.py","tradingagents/service.py","__init__","__init__( self )",208,211
+3,1,20,3,3,"on_llm_error@213-215@tradingagents/service.py","tradingagents/service.py","on_llm_error","on_llm_error( self , error , ** kwargs )",213,215
+40,27,291,1,45,"error_category@222-266@tradingagents/service.py","tradingagents/service.py","error_category","error_category( error : BaseException )",222,266
+3,1,30,1,5,"failure_hint@269-273@tradingagents/service.py","tradingagents/service.py","failure_hint","failure_hint( error : BaseException )",269,273
+6,3,48,1,9,"describe_error@276-284@tradingagents/service.py","tradingagents/service.py","describe_error","describe_error( exc : BaseException )",276,284
+10,9,140,2,12,"sanitize_error@287-298@tradingagents/service.py","tradingagents/service.py","sanitize_error","sanitize_error( error : BaseException | str , limit : int = 500 )",287,298
+2,1,38,0,3,"new_run_id@301-303@tradingagents/service.py","tradingagents/service.py","new_run_id","new_run_id( )",301,303
+22,8,185,1,34,"e3_cost@306-339@tradingagents/service.py","tradingagents/service.py","e3_cost","e3_cost( summary : Mapping [ str , Any ] | None )",306,339
+4,1,24,1,4,"__init__@364-367@tradingagents/service.py","tradingagents/service.py","__init__","__init__( self )",364,367
+3,1,15,1,3,"add@369-371@tradingagents/service.py","tradingagents/service.py","add","add( self )",369,371
+2,2,21,1,2,"report@373-374@tradingagents/service.py","tradingagents/service.py","report","report( self )",373,374
+5,4,84,2,6,"describe_for@376-381@tradingagents/service.py","tradingagents/service.py","describe_for","describe_for( self , config : Mapping [ str , Any ] )",376,381
+3,1,36,3,3,"__init__@385-387@tradingagents/service.py","tradingagents/service.py","__init__","__init__( self , prefix : str , counter : _SdkRetryCounter )",385,387
+3,2,29,2,3,"emit@389-391@tradingagents/service.py","tradingagents/service.py","emit","emit( self , record )",389,391
+12,3,98,1,13,"__enter__@398-410@tradingagents/service.py","tradingagents/service.py","__enter__","__enter__( self )",398,410
+5,2,33,2,5,"__exit__@412-416@tradingagents/service.py","tradingagents/service.py","__exit__","__exit__( self , * exc )",412,416
+22,14,220,2,27,"config_for_source@419-445@tradingagents/service.py","tradingagents/service.py","config_for_source","config_for_source( source : str , base : Mapping [ str , Any ] | None = None )",419,445
+2,1,38,3,3,"run_directory@448-450@tradingagents/service.py","tradingagents/service.py","run_directory","run_directory( config : Mapping [ str , Any ] , ticker : str , trade_date : str )",448,450
+3,2,34,1,3,"_check_source@453-455@tradingagents/service.py","tradingagents/service.py","_check_source","_check_source( source : str )",453,455
+14,10,141,1,15,"__post_init__@474-488@tradingagents/service.py","tradingagents/service.py","__post_init__","__post_init__( self )",474,488
+2,1,14,1,2,"is_review@528-529@tradingagents/service.py","tradingagents/service.py","is_review","is_review( self )",528,529
+2,2,18,1,2,"decision_text@532-533@tradingagents/service.py","tradingagents/service.py","decision_text","decision_text( self )",532,533
+6,7,102,2,7,"progress_of@536-542@tradingagents/service.py","tradingagents/service.py","progress_of","progress_of( state : Mapping [ str , Any ] , analysts )",536,542
+19,3,118,8,31,"run_analysis@545-575@tradingagents/service.py","tradingagents/service.py","run_analysis","run_analysis( request : AnalysisRequest , * , on_event : Callable [ [ AnalysisEvent ] , None ] | None = None , cancel : threading . Event | None = None , stats_handler : StatsCallbackHandler | None = None , extra_callbacks = ( ) , graph_factory = None , wait : bool = False , defer_e3_save : bool = False , )",545,575
+2,1,12,0,2,"is_busy@578-579@tradingagents/service.py","tradingagents/service.py","is_busy","is_busy( )",578,579
+13,7,157,2,14,"stopped@617-630@tradingagents/service.py","tradingagents/service.py","stopped","stopped( self , stage : str )",617,630
+5,4,49,2,5,"check@632-636@tradingagents/service.py","tradingagents/service.py","check","check( self , stage : str )",632,636
+2,2,15,1,2,"started_or_began@638-639@tradingagents/service.py","tradingagents/service.py","started_or_began","started_or_began( self )",638,639
+2,2,13,1,2,"e2_before_or_initial@641-642@tradingagents/service.py","tradingagents/service.py","e2_before_or_initial","e2_before_or_initial( self )",641,642
+2,2,22,1,2,"fallback_mark_or_initial@644-645@tradingagents/service.py","tradingagents/service.py","fallback_mark_or_initial","fallback_mark_or_initial( self )",644,645
+32,10,219,8,38,"_run_locked@648-685@tradingagents/service.py","tradingagents/service.py","_run_locked","_run_locked( request , on_event , cancel , stats_handler , extra_callbacks , graph_factory , defer_e3_save , retries = None )",648,685
+6,2,64,1,8,"_attach_budget@688-695@tradingagents/service.py","tradingagents/service.py","_attach_budget","_attach_budget( run : _Run )",688,695
+3,3,58,2,4,"_run_callbacks@698-701@tradingagents/service.py","tradingagents/service.py","_run_callbacks","_run_callbacks( run : _Run , extra_callbacks )",698,701
+20,12,244,4,22,"_prepare_run@704-725@tradingagents/service.py","tradingagents/service.py","_prepare_run","_prepare_run( request , on_event , cancel , retries )",704,725
+8,3,116,1,10,"_mark_run_start@728-737@tradingagents/service.py","tradingagents/service.py","_mark_run_start","_mark_run_start( run : _Run )",728,737
+37,5,394,3,47,"_stream_analysis@740-786@tradingagents/service.py","tradingagents/service.py","_stream_analysis","_stream_analysis( run : _Run , graph_factory , callbacks )",740,786
+7,1,129,4,7,"_record_failure_for@789-795@tradingagents/service.py","tradingagents/service.py","_record_failure_for","_record_failure_for( run : _Run , exc : BaseException , error : str , ** extra )",789,795
+31,7,295,2,36,"_finish_stopped@798-833@tradingagents/service.py","tradingagents/service.py","_finish_stopped","_finish_stopped( run : _Run , cancelled : AnalysisCancelled )",798,833
+11,3,86,2,11,"_finish_failed@836-846@tradingagents/service.py","tradingagents/service.py","_finish_failed","_finish_failed( run : _Run , exc : BaseException )",836,846
+26,7,229,1,29,"_completed_usage@849-877@tradingagents/service.py","tradingagents/service.py","_completed_usage","_completed_usage( run : _Run )",849,877
+25,3,272,2,29,"_finish_completed@880-908@tradingagents/service.py","tradingagents/service.py","_finish_completed","_finish_completed( run : _Run , defer_e3_save : bool )",880,908
+6,4,64,1,10,"_adaptive_routing@911-920@tradingagents/service.py","tradingagents/service.py","_adaptive_routing","_adaptive_routing( config : dict )",911,920
+6,4,52,1,10,"_release_breakers@923-932@tradingagents/service.py","tradingagents/service.py","_release_breakers","_release_breakers( config )",923,932
+61,13,599,19,66,"_record_failure@935-1000@tradingagents/service.py","tradingagents/service.py","_record_failure","_record_failure( exc , * , error , request , run_id , config , stats , failed_calls , started , e2_on , e2_before , e2_rows_before , fallback_log , fallback_mark , budget_guard , e3 , retries = None , status = 'failed' , deadline = None , started_at = None )",935,1000
+19,7,181,3,23,"attach_e3_summary@1003-1025@tradingagents/service.py","tradingagents/service.py","attach_e3_summary","attach_e3_summary( request : AnalysisRequest , run_id : str , e3_summary_path )",1003,1025
+20,8,271,12,25,"_store_run@1028-1052@tradingagents/service.py","tradingagents/service.py","_store_run","_store_run( config , request , run_id , status , usage , * , rating = None , final_state = None , e1_events = None , e3_summary_path = None , error = None , error_category = None , started_at = None )",1028,1052
+9,5,114,2,9,"_e2_delta@1055-1063@tradingagents/service.py","tradingagents/service.py","_e2_delta","_e2_delta( before : dict , after : dict )",1055,1063
+5,2,24,1,5,"_size@1066-1070@tradingagents/service.py","tradingagents/service.py","_size","_size( path : Path )",1066,1070
+8,4,75,2,9,"_new_lines@1073-1081@tradingagents/service.py","tradingagents/service.py","_new_lines","_new_lines( path : Path , offset : int )",1073,1081
+2,1,14,1,2,"allowed@45-46@tradingagents/trade_rules.py","tradingagents/trade_rules.py","allowed","allowed( self )",45,46
+3,3,35,1,3,"__post_init__@53-55@tradingagents/trade_rules.py","tradingagents/trade_rules.py","__post_init__","__post_init__( self )",53,55
+8,4,58,1,8,"from_env@58-65@tradingagents/trade_rules.py","tradingagents/trade_rules.py","from_env","from_env( cls )",58,65
+2,3,31,2,2,"is_paper_tradable@68-69@tradingagents/trade_rules.py","tradingagents/trade_rules.py","is_paper_tradable","is_paper_tradable( ticker : str , asset_type : str = 'stock' )",68,69
+21,8,166,4,25,"propose_order@72-96@tradingagents/trade_rules.py","tradingagents/trade_rules.py","propose_order","propose_order( ticker : str , rating : str , held_long_qty : float , asset_type : str = 'stock' )",72,96
+6,4,66,2,12,"proposal_id@105-116@tradingagents/trade_rules.py","tradingagents/trade_rules.py","proposal_id","proposal_id( run_id : str , side : Side | str | None )",105,116
+2,2,24,1,2,"is_valid_proposal_id@119-120@tradingagents/trade_rules.py","tradingagents/trade_rules.py","is_valid_proposal_id","is_valid_proposal_id( value )",119,120
+5,3,57,2,6,"client_order_id@123-128@tradingagents/trade_rules.py","tradingagents/trade_rules.py","client_order_id","client_order_id( run_id : str , side : Side )",123,128
+6,4,43,2,6,"_env_seconds@88-93@tradingagents/worker.py","tradingagents/worker.py","_env_seconds","_env_seconds( name : str , default : float )",88,93
+2,3,33,0,2,"worker_mode@96-97@tradingagents/worker.py","tradingagents/worker.py","worker_mode","worker_mode( )",96,97
+2,1,13,0,2,"grace_seconds@100-101@tradingagents/worker.py","tradingagents/worker.py","grace_seconds","grace_seconds( )",100,101
+10,10,150,1,10,"_portable_messages@113-122@tradingagents/worker.py","tradingagents/worker.py","_portable_messages","_portable_messages( messages )",113,122
+3,1,24,1,3,"_child.send@130-132@tradingagents/worker.py","tradingagents/worker.py","_child.send","_child.send( * payload )",130,132
+16,5,149,0,16,"_child.checkpoint@180-195@tradingagents/worker.py","tradingagents/worker.py","_child.checkpoint","_child.checkpoint( )",180,195
+5,2,28,0,5,"_child.heartbeat@197-201@tradingagents/worker.py","tradingagents/worker.py","_child.heartbeat","_child.heartbeat( )",197,201
+9,4,73,1,11,"_child.flush_now@203-213@tradingagents/worker.py","tradingagents/worker.py","_child.flush_now","_child.flush_now( timeout : float )",203,213
+10,6,88,0,10,"_child.listen@215-224@tradingagents/worker.py","tradingagents/worker.py","_child.listen","_child.listen( )",215,224
+4,5,59,4,5,"_child._start@232-236@tradingagents/worker.py","tradingagents/worker.py","_child._start","_child._start( self , run_id , metadata , parent_run_id = None )",232,236
+2,1,35,6,2,"_child.on_chat_model_start@238-239@tradingagents/worker.py","tradingagents/worker.py","_child.on_chat_model_start","_child.on_chat_model_start( self , serialized , messages , * , run_id , metadata = None , ** kwargs )",238,239
+2,1,35,6,2,"_child.on_llm_start@241-242@tradingagents/worker.py","tradingagents/worker.py","_child.on_llm_start","_child.on_llm_start( self , serialized , prompts , * , run_id , metadata = None , ** kwargs )",241,242
+4,1,49,4,5,"_child.on_llm_end@244-248@tradingagents/worker.py","tradingagents/worker.py","_child.on_llm_end","_child.on_llm_end( self , response , * , run_id , ** kwargs )",244,248
+6,2,83,4,8,"_child.on_llm_error@250-257@tradingagents/worker.py","tradingagents/worker.py","_child.on_llm_error","_child.on_llm_error( self , error , * , run_id , ** kwargs )",250,257
+3,1,21,4,3,"_child.on_tool_start@259-261@tradingagents/worker.py","tradingagents/worker.py","_child.on_tool_start","_child.on_tool_start( self , serialized , input_str , ** kwargs )",259,261
+4,1,22,3,4,"_child.on_tool_end@263-266@tradingagents/worker.py","tradingagents/worker.py","_child.on_tool_end","_child.on_tool_end( self , output , ** kwargs )",263,266
+5,1,28,3,5,"_child.on_tool_error@268-272@tradingagents/worker.py","tradingagents/worker.py","_child.on_tool_error","_child.on_tool_error( self , error , ** kwargs )",268,272
+5,3,56,1,5,"_child.on_event@274-278@tradingagents/worker.py","tradingagents/worker.py","_child.on_event","_child.on_event( event )",274,278
+69,14,570,2,172,"_child@126-297@tradingagents/worker.py","tradingagents/worker.py","_child","_child( conn , setup : str | None )",126,297
+11,1,95,2,11,"__init__@302-312@tradingagents/worker.py","tradingagents/worker.py","__init__","__init__( self , setup : str | None )",302,312
+22,9,167,2,23,"wait_ready@314-336@tradingagents/worker.py","tradingagents/worker.py","wait_ready","wait_ready( self , timeout : float )",314,336
+9,3,70,1,9,"stop@338-346@tradingagents/worker.py","tradingagents/worker.py","stop","stop( self )",338,346
+6,1,46,2,6,"__init__@352-357@tradingagents/worker.py","tradingagents/worker.py","__init__","__init__( self , setup : str | None = None )",352,357
+21,7,194,3,23,"take@359-381@tradingagents/worker.py","tradingagents/worker.py","take","take( self , ready_timeout : float | None = None , attempts : int = 2 )",359,381
+9,6,59,0,10,"replenish.start@384-393@tradingagents/worker.py","tradingagents/worker.py","replenish.start","replenish.start( )",384,393
+4,3,42,1,13,"replenish@383-395@tradingagents/worker.py","tradingagents/worker.py","replenish","replenish( self )",383,395
+6,2,39,1,6,"close@397-402@tradingagents/worker.py","tradingagents/worker.py","close","close( self )",397,402
+4,2,29,0,5,"_shutdown@409-413@tradingagents/worker.py","tradingagents/worker.py","_shutdown","_shutdown( )",409,413
+4,2,33,1,4,"pool_for@416-419@tradingagents/worker.py","tradingagents/worker.py","pool_for","pool_for( setup : str | None = None )",416,419
+6,2,47,1,7,"_reap@422-428@tradingagents/worker.py","tradingagents/worker.py","_reap","_reap( worker : _Worker )",422,428
+7,3,108,7,7,"start@439-445@tradingagents/worker.py","tradingagents/worker.py","start","start( self , run_id , agent , model , at , step = None , * , received : float | None = None )",439,445
+6,3,66,3,7,"overdue_step@447-453@tradingagents/worker.py","tradingagents/worker.py","overdue_step","overdue_step( self , now : float , limit : float )",447,453
+4,2,51,6,4,"end@455-458@tradingagents/worker.py","tradingagents/worker.py","end","end( self , run_id , at , tokens_in , tokens_out , error )",455,458
+2,3,31,1,2,"in_flight@461-462@tradingagents/worker.py","tradingagents/worker.py","in_flight","in_flight( self )",461,462
+4,3,57,3,5,"_newer_checkpoint@465-469@tradingagents/worker.py","tradingagents/worker.py","_newer_checkpoint","_newer_checkpoint( current : dict | None , incoming : dict , received : float )",465,469
+13,2,99,1,14,"_checkpoint_view@472-485@tradingagents/worker.py","tradingagents/worker.py","_checkpoint_view","_checkpoint_view( checkpoint : dict | None )",472,485
+52,20,546,10,58,"_write_partial_usage@488-545@tradingagents/worker.py","tradingagents/worker.py","_write_partial_usage","_write_partial_usage( request , tally : _Tally , began : float , reason : str , e3_path : Path | None , budget_info : dict | None , checkpoint : dict | None = None , * , status : str = 'failed' , category : str = 'worker_failure' , deadline_info : dict | None = None )",488,545
+42,13,506,7,48,"_write_terminated_e3@548-595@tradingagents/worker.py","tradingagents/worker.py","_write_terminated_e3","_write_terminated_e3( request , tally : _Tally , began : float , reason : str , status : str , flush_status : str | None , checkpoint : dict | None = None )",548,595
+18,4,185,2,18,"_worker_raise_cancelled@598-615@tradingagents/worker.py","tradingagents/worker.py","_worker_raise_cancelled","_worker_raise_cancelled( request , outcome )",598,615
+42,11,346,12,42,"_worker_raise_terminated@618-659@tradingagents/worker.py","tradingagents/worker.py","_worker_raise_terminated","_worker_raise_terminated( kind , outcome , request , tally , began , cancel_sent_at , stop_grace , deadline_info , budget_info , silence_limit , flush_status , checkpoint )",618,659
+16,7,132,2,17,"_worker_raise_error@662-678@tradingagents/worker.py","tradingagents/worker.py","_worker_raise_error","_worker_raise_error( outcome , request )",662,678
+18,5,166,11,18,"_worker_finish_outcome@681-698@tradingagents/worker.py","tradingagents/worker.py","_worker_finish_outcome","_worker_finish_outcome( outcome , request , tally , began , cancel_sent_at , stop_grace , deadline_info , budget_info , silence_limit , flush_status , checkpoint )",681,698
+21,8,137,1,23,"_worker_receive@701-723@tradingagents/worker.py","tradingagents/worker.py","_worker_receive","_worker_receive( worker )",701,723
+6,1,73,2,7,"run_in_worker.deadline_reached@761-767@tradingagents/worker.py","tradingagents/worker.py","run_in_worker.deadline_reached","run_in_worker.deadline_reached( which : str , reason : str )",761,767
+118,62,1134,9,144,"run_in_worker@726-869@tradingagents/worker.py","tradingagents/worker.py","run_in_worker","run_in_worker( request : service . AnalysisRequest , * , on_event = None , cancel : threading . Event | None = None , grace : float | None = None , setup : str | None = None , ready_timeout : float | None = None , heartbeat_timeout : float | None = None , record_calls : list | None = None , ** _ignored )",726,869
+3,3,34,1,8,"prewarm@872-879@tradingagents/worker.py","tradingagents/worker.py","prewarm","prewarm( setup : str | None = None )",872,879
+2,2,17,0,3,"analysis_runner@882-884@tradingagents/worker.py","tradingagents/worker.py","analysis_runner","analysis_runner( )",882,884
