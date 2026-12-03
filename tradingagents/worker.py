@@ -351,7 +351,13 @@ class _Worker:
         self.started = time.monotonic()
         self.process = _CTX.Process(target=_child, args=(child_conn, setup), daemon=True,
                                     name="tradingagents-analysis")
-        self.process.start()
+        try:
+            self.process.start()
+        except BaseException:
+            # A failed multiprocessing spawn must not leak either pipe end.
+            child_conn.close()
+            self.conn.close()
+            raise
         child_conn.close()
         self.setup = setup
         self.ready = False
@@ -431,7 +437,13 @@ class WorkerPool:
         def start():
             if _SHUTTING_DOWN.is_set() or self._closed:
                 return
-            fresh = _Worker(self.setup)
+            try:
+                fresh = _Worker(self.setup)
+            except OSError as exc:
+                # An optional warm spare may fail to spawn during shutdown or
+                # transient OS pipe failures. The next take() can start one.
+                logger.warning("analysis worker prestart failed: %s", exc)
+                return
             with self._lock:
                 # A pool closed while this spare was starting must not keep it.
                 if self._ready is None and not _SHUTTING_DOWN.is_set() and not self._closed:
