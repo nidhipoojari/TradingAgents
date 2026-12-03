@@ -51,16 +51,7 @@ def _install(module: str) -> str:
     return INSTALL_HINT.get(module, 'pip install -e .   (from the project folder, with its venv active)')
 
 
-def run_checks(config: dict | None = None, environ: dict | None = None, project_root: Path | None = None) -> list[Check]:
-    from tradingagents.default_config import DEFAULT_CONFIG
-
-    env = os.environ if environ is None else environ
-    config = dict(DEFAULT_CONFIG if config is None else config)
-    root = project_root or Path(__file__).resolve().parents[1]
-    checks: list[Check] = []
-    add = lambda level, name, detail: checks.append(Check(level, name, detail))  # noqa: E731
-
-    # 1. Interpreter and environment
+def _doctor_check_environment(add, root):
     in_venv = sys.prefix != getattr(sys, "base_prefix", sys.prefix)
     add("OK" if sys.version_info >= (3, 10) else "FAIL", "python",
         f"{sys.version.split()[0]} at {sys.executable}" + ("" if in_venv else " (no virtual environment active)"))
@@ -81,32 +72,46 @@ def run_checks(config: dict | None = None, environ: dict | None = None, project_
             "`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activation and call "
             ".venv\\Scripts\\python.exe directly")
 
-    # 2. Packages
-    for module in ("langchain_core", "langgraph", "yfinance", "dotenv"):
-        add("OK" if _has(module) else "FAIL", f"package {module}", "installed" if _has(module) else _install(module))
+
+
+def _doctor_providers(config):
     providers = {(config.get("llm_provider") or "").lower()}
     for tier in ("quick", "deep"):
         for key in (f"{tier}_think_provider", f"{tier}_fallback_provider"):
             if config.get(key):
                 providers.add(str(config[key]).lower())
+    return providers
+
+
+def _doctor_check_packages(add, config):
+    for module in ("langchain_core", "langgraph", "yfinance", "dotenv"):
+        add("OK" if _has(module) else "FAIL", f"package {module}", "installed" if _has(module) else _install(module))
+    providers = _doctor_providers(config)
     for provider in sorted(p for p in providers if p):
         module = PROVIDER_PACKAGES.get(provider, "langchain_openai")
         add("OK" if _has(module) else "FAIL", f"provider {provider}",
             f"{module} installed" if _has(module) else f"{module} missing: {_install(module)}")
+    return providers
 
-    # 3. Credentials (names only, never values)
+
+def _doctor_check_key(add, env, provider):
     from tradingagents.llm_clients.api_key_env import get_api_key_env
 
+    key = get_api_key_env(provider)
+    if key:
+        add("OK" if (env.get(key) or "").strip() else "FAIL", f"key {key}",
+            "set" if (env.get(key) or "").strip() else f"not set: add {key}=... to .env for {provider}")
+
+
+def _doctor_check_credentials(add, root, env, providers):
     dotenv = root / ".env"
     add("OK" if dotenv.is_file() else "WARN", ".env", str(dotenv) if dotenv.is_file()
         else f"no .env in {root}: keys must come from the environment (copy .env.example to .env)")
     for provider in sorted(p for p in providers if p):
-        key = get_api_key_env(provider)
-        if key:
-            add("OK" if (env.get(key) or "").strip() else "FAIL", f"key {key}",
-                "set" if (env.get(key) or "").strip() else f"not set: add {key}=... to .env for {provider}")
+        _doctor_check_key(add, env, provider)
 
-    # 4. E3
+
+def _doctor_check_trace_credentials(add, env):
     e3_on = (env.get("E3_TRACE_ENABLED") or "").lower() in {"1", "true", "yes"}
     if e3_on:
         add("OK" if _has("langfuse") else "FAIL", "package langfuse",
@@ -115,22 +120,35 @@ def run_checks(config: dict | None = None, environ: dict | None = None, project_
         add("FAIL" if missing else "OK", "E3 credentials",
             ("missing: " + ", ".join(missing) + " (from your Langfuse project's settings), or set E3_TRACE_ENABLED=0")
             if missing else "LANGFUSE_* set")
+
+
+def _doctor_check_pricing_file(add, models, path, pricing_path):
+    try:
+        prices = json.loads(path.read_text(encoding="utf-8"))
+        unpriced = sorted(m for m in models if m not in prices)
+        add("WARN" if unpriced else "OK", "E3 pricing", f"no price for {', '.join(unpriced)} in {path.name}"
+            if unpriced else f"{path.name} covers every configured model")
+    except (OSError, ValueError) as exc:
+        add("FAIL", "E3 pricing", f"E3_PRICING_JSON={pricing_path} cannot be read: {exc}")
+
+
+def _doctor_check_pricing(add, config, root, env):
     pricing_path = env.get("E3_PRICING_JSON")
     models = {config.get(k) for k in ("quick_think_llm", "deep_think_llm", "quick_fallback_llm", "deep_fallback_llm")}
     models.discard(None)
     if pricing_path:
         path = Path(pricing_path) if Path(pricing_path).is_absolute() else root / pricing_path
-        try:
-            prices = json.loads(path.read_text(encoding="utf-8"))
-            unpriced = sorted(m for m in models if m not in prices)
-            add("WARN" if unpriced else "OK", "E3 pricing", f"no price for {', '.join(unpriced)} in {path.name}"
-                if unpriced else f"{path.name} covers every configured model")
-        except (OSError, ValueError) as exc:
-            add("FAIL", "E3 pricing", f"E3_PRICING_JSON={pricing_path} cannot be read: {exc}")
+        _doctor_check_pricing_file(add, models, path, pricing_path)
     else:
         add("WARN", "E3 pricing", "E3_PRICING_JSON not set: no cost estimates, and the dashboard refuses a cost limit")
 
-    # 5. Models and backups
+
+def _doctor_check_e3(add, config, root, env):
+    _doctor_check_trace_credentials(add, env)
+    _doctor_check_pricing(add, config, root, env)
+
+
+def _doctor_check_models(add, config, env):
     from tradingagents.e1_routing import check_backup
     from tradingagents.llm_clients.validators import validate_model
 
@@ -146,6 +164,22 @@ def run_checks(config: dict | None = None, environ: dict | None = None, project_
             add("FAIL", f"backup {tier}", error)
         for warning in result["warnings"]:
             add("WARN", f"backup {tier}", warning)
+
+
+def run_checks(config: dict | None = None, environ: dict | None = None, project_root: Path | None = None) -> list[Check]:
+    from tradingagents.default_config import DEFAULT_CONFIG
+
+    env = os.environ if environ is None else environ
+    config = dict(DEFAULT_CONFIG if config is None else config)
+    root = project_root or Path(__file__).resolve().parents[1]
+    checks: list[Check] = []
+    add = lambda level, name, detail: checks.append(Check(level, name, detail))  # noqa: E731
+
+    _doctor_check_environment(add, root)
+    providers = _doctor_check_packages(add, config)
+    _doctor_check_credentials(add, root, env, providers)
+    _doctor_check_e3(add, config, root, env)
+    _doctor_check_models(add, config, env)
     return checks
 
 

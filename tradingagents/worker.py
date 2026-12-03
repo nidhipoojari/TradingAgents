@@ -595,6 +595,134 @@ def _write_terminated_e3(request, tally: _Tally, began: float, reason: str, stat
     return path
 
 
+def _worker_raise_cancelled(request, outcome):
+    info = outcome[1]
+    if info.get("deadline"):
+        exc = service.AnalysisDeadlineExceeded(request.run_id, info["stage"], info["in_flight"],
+                                               info["prevented"], deadline=info["deadline"])
+        if info.get("record"):
+            exc.analysis_failure = info["record"]
+            exc.usage_path = service.run_directory(request.config, request.ticker, request.trade_date) \
+                / "token_usage.json"
+    elif info.get("budget"):
+        exc = service.AnalysisBudgetExceeded(request.run_id, info["stage"], info["in_flight"],
+                                             info["prevented"], budget=info["budget"])
+    else:
+        exc = service.AnalysisCancelled(request.run_id, info["stage"], info["in_flight"], info["prevented"])
+    exc.released_after_seconds = info["released_after"]
+    exc.args = (info["message"],)
+    exc.terminated = False
+    raise exc
+
+
+def _worker_raise_terminated(kind, outcome, request, tally, began, cancel_sent_at, stop_grace,
+                             deadline_info, budget_info, silence_limit, flush_status, checkpoint):
+        in_flight = len(tally.in_flight)
+        if kind == "terminated":
+            waited = round(time.monotonic() - cancel_sent_at, 3)
+            stopped = (f"was stopped by its deadline ({deadline_info.get('reason')})" if deadline_info
+                       else f"was stopped by its per-run limit ({budget_info.get('reason')})" if budget_info
+                       else "was cancelled")
+            reason = (f"analysis {request.run_id} {stopped}; the worker did not stop within {stop_grace:g}s "
+                      f"and was terminated ({in_flight} model call(s) in flight were abandoned, not undone: "
+                      "the provider may still bill them)")
+        else:
+            reason = (f"analysis {request.run_id} failed: the worker sent no heartbeat for {silence_limit:g}s "
+                      f"and was terminated ({in_flight} model call(s) in flight were abandoned, not undone: "
+                      "the provider may still bill them)")
+        status = (("deadline_exceeded" if deadline_info else "budget_exceeded" if budget_info else "cancelled")
+                  if kind == "terminated" else "failed")
+        e3_path = _write_terminated_e3(request, tally, began, reason, status, flush_status, checkpoint)
+        if kind == "unresponsive":
+            error = WorkerUnresponsive(reason)
+            error.e3_summary_path = e3_path
+            error.analysis_failure, error.usage_path = _write_partial_usage(
+                request, tally, began, reason, e3_path, budget_info, checkpoint)
+            raise error
+        if deadline_info:
+            exc = service.AnalysisDeadlineExceeded(request.run_id, "by terminating the worker", in_flight, 0,
+                                                   deadline=deadline_info)
+            exc.analysis_failure, exc.usage_path = _write_partial_usage(
+                request, tally, began, reason, e3_path, budget_info, checkpoint, status="deadline_exceeded",
+                category="timeout", deadline_info=deadline_info)
+        elif budget_info:
+            exc = service.AnalysisBudgetExceeded(request.run_id, "by terminating the worker", in_flight, 0,
+                                                 budget=budget_info)
+        else:
+            exc = service.AnalysisCancelled(request.run_id, "by terminating the worker", in_flight, 0)
+        exc.released_after_seconds = waited
+        exc.args = (reason,)
+        exc.terminated = True
+        exc.e3_summary_path = e3_path
+        exc.worker_checkpoint = _checkpoint_view(checkpoint)
+        exc.langfuse_flush = flush_status or "not attempted"
+        raise exc
+
+
+def _worker_raise_error(outcome, request):
+        _, name, text, *rest = outcome
+        if name == "AnalysisBusyError":
+            raise service.AnalysisBusyError(text)
+        if name == "FallbackConfigError":     # keep its "configuration" category across the process boundary
+            from tradingagents.e1_routing import FallbackConfigError
+
+            error = FallbackConfigError(text)
+        else:
+            error = ValueError(text) if name in ("ValueError",) else RuntimeError(f"{name}: {text}")
+        partial = rest[0] if rest else None
+        if partial:                          # written by the child (service._record_failure)
+            error.analysis_failure = partial
+            error.e3_summary_path = Path(partial["e3_summary_path"]) if partial.get("e3_summary_path") else None
+            error.usage_path = service.run_directory(request.config, request.ticker, request.trade_date) \
+                / "token_usage.json"
+        raise error
+
+
+def _worker_finish_outcome(outcome, request, tally, began, cancel_sent_at, stop_grace, deadline_info, budget_info, silence_limit, flush_status, checkpoint):
+    kind = outcome[0]
+    if kind == "result":
+        return outcome[1]
+    if kind == "cancelled":
+        _worker_raise_cancelled(request, outcome)
+    if kind in ("terminated", "unresponsive"):
+        _worker_raise_terminated(kind, outcome, request, tally, began, cancel_sent_at, stop_grace,
+                                 deadline_info, budget_info, silence_limit, flush_status, checkpoint)
+    if kind == "error":
+        _worker_raise_error(outcome, request)
+    reason = f"analysis {request.run_id} failed: the analysis worker exited unexpectedly (exit code {outcome[1]})"
+    e3_path = _write_terminated_e3(request, tally, began, reason, "failed", flush_status, checkpoint)
+    error = RuntimeError(reason)
+    error.e3_summary_path = e3_path
+    error.analysis_failure, error.usage_path = _write_partial_usage(request, tally, began, reason, e3_path,
+                                                                    budget_info, checkpoint)
+    raise error
+
+
+def _worker_receive(worker):
+    """Read one worker message, or report a child exit without mislabeling it a timeout."""
+    try:
+        ready = worker.conn.poll(0.05)
+    except (EOFError, OSError):
+        ready = False
+    if not ready:
+        if not worker.process.is_alive():
+            try:
+                if worker.conn.poll(0):
+                    return "retry", None
+            except (EOFError, OSError):
+                pass
+            return "died", ("died", worker.process.exitcode)
+        return "retry", None
+    try:
+        return "message", worker.conn.recv()
+    except (EOFError, OSError):
+        # All messages were consumed: a dead child exited without reporting an outcome.
+        worker.process.join(2)
+        if not worker.process.is_alive():
+            return "died", ("died", worker.process.exitcode)
+        return "retry", None
+
+
 def run_in_worker(request: service.AnalysisRequest, *, on_event=None, cancel: threading.Event | None = None,
                   grace: float | None = None, setup: str | None = None, ready_timeout: float | None = None,
                   heartbeat_timeout: float | None = None, record_calls: list | None = None,
@@ -690,28 +818,11 @@ def run_in_worker(request: service.AnalysisRequest, *, on_event=None, cancel: th
                 worker.stop()
                 outcome = ("unresponsive",)
                 break
-            try:
-                ready = worker.conn.poll(0.05)
-            except (EOFError, OSError):
-                ready = False
-            if not ready:
-                if not worker.process.is_alive():
-                    try:
-                        if worker.conn.poll(0):
-                            continue
-                    except (EOFError, OSError):
-                        pass
-                    outcome = ("died", worker.process.exitcode)
+            read_status, message = _worker_receive(worker)
+            if read_status == "retry":
                 continue
-            try:
-                message = worker.conn.recv()
-            except (EOFError, OSError):
-                # The pipe is closed and every message has been read. A finished child sends its outcome
-                # before closing it, so a child that is gone now died mid-run: say so at once, instead of
-                # spinning on the closed pipe until the heartbeat watchdog misreports it as unresponsive.
-                worker.process.join(2)
-                if not worker.process.is_alive():
-                    outcome = ("died", worker.process.exitcode)
+            if read_status == "died":
+                outcome = message
                 continue
             last_heard = time.monotonic()
             kind = message[0]
@@ -754,92 +865,8 @@ def run_in_worker(request: service.AnalysisRequest, *, on_event=None, cancel: th
         if record_calls is not None:        # tests: the parent's view of every model call
             record_calls.extend(dict(r) for r in tally.calls.values())
 
-    kind = outcome[0]
-    if kind == "result":
-        return outcome[1]
-    if kind == "cancelled":
-        info = outcome[1]
-        if info.get("deadline"):
-            exc = service.AnalysisDeadlineExceeded(request.run_id, info["stage"], info["in_flight"],
-                                                   info["prevented"], deadline=info["deadline"])
-            if info.get("record"):
-                exc.analysis_failure = info["record"]
-                exc.usage_path = service.run_directory(request.config, request.ticker, request.trade_date) \
-                    / "token_usage.json"
-        elif info.get("budget"):
-            exc = service.AnalysisBudgetExceeded(request.run_id, info["stage"], info["in_flight"],
-                                                 info["prevented"], budget=info["budget"])
-        else:
-            exc = service.AnalysisCancelled(request.run_id, info["stage"], info["in_flight"], info["prevented"])
-        exc.released_after_seconds = info["released_after"]
-        exc.args = (info["message"],)
-        exc.terminated = False
-        raise exc
-    if kind in ("terminated", "unresponsive"):
-        in_flight = len(tally.in_flight)
-        if kind == "terminated":
-            waited = round(time.monotonic() - cancel_sent_at, 3)
-            stopped = (f"was stopped by its deadline ({deadline_info.get('reason')})" if deadline_info
-                       else f"was stopped by its per-run limit ({budget_info.get('reason')})" if budget_info
-                       else "was cancelled")
-            reason = (f"analysis {request.run_id} {stopped}; the worker did not stop within {stop_grace:g}s "
-                      f"and was terminated ({in_flight} model call(s) in flight were abandoned, not undone: "
-                      "the provider may still bill them)")
-        else:
-            reason = (f"analysis {request.run_id} failed: the worker sent no heartbeat for {silence_limit:g}s "
-                      f"and was terminated ({in_flight} model call(s) in flight were abandoned, not undone: "
-                      "the provider may still bill them)")
-        status = (("deadline_exceeded" if deadline_info else "budget_exceeded" if budget_info else "cancelled")
-                  if kind == "terminated" else "failed")
-        e3_path = _write_terminated_e3(request, tally, began, reason, status, flush_status, checkpoint)
-        if kind == "unresponsive":
-            error = WorkerUnresponsive(reason)
-            error.e3_summary_path = e3_path
-            error.analysis_failure, error.usage_path = _write_partial_usage(
-                request, tally, began, reason, e3_path, budget_info, checkpoint)
-            raise error
-        if deadline_info:
-            exc = service.AnalysisDeadlineExceeded(request.run_id, "by terminating the worker", in_flight, 0,
-                                                   deadline=deadline_info)
-            exc.analysis_failure, exc.usage_path = _write_partial_usage(
-                request, tally, began, reason, e3_path, budget_info, checkpoint, status="deadline_exceeded",
-                category="timeout", deadline_info=deadline_info)
-        elif budget_info:
-            exc = service.AnalysisBudgetExceeded(request.run_id, "by terminating the worker", in_flight, 0,
-                                                 budget=budget_info)
-        else:
-            exc = service.AnalysisCancelled(request.run_id, "by terminating the worker", in_flight, 0)
-        exc.released_after_seconds = waited
-        exc.args = (reason,)
-        exc.terminated = True
-        exc.e3_summary_path = e3_path
-        exc.worker_checkpoint = _checkpoint_view(checkpoint)
-        exc.langfuse_flush = flush_status or "not attempted"
-        raise exc
-    if kind == "error":
-        _, name, text, *rest = outcome
-        if name == "AnalysisBusyError":
-            raise service.AnalysisBusyError(text)
-        if name == "FallbackConfigError":     # keep its "configuration" category across the process boundary
-            from tradingagents.e1_routing import FallbackConfigError
-
-            error = FallbackConfigError(text)
-        else:
-            error = ValueError(text) if name in ("ValueError",) else RuntimeError(f"{name}: {text}")
-        partial = rest[0] if rest else None
-        if partial:                          # written by the child (service._record_failure)
-            error.analysis_failure = partial
-            error.e3_summary_path = Path(partial["e3_summary_path"]) if partial.get("e3_summary_path") else None
-            error.usage_path = service.run_directory(request.config, request.ticker, request.trade_date) \
-                / "token_usage.json"
-        raise error
-    reason = f"analysis {request.run_id} failed: the analysis worker exited unexpectedly (exit code {outcome[1]})"
-    e3_path = _write_terminated_e3(request, tally, began, reason, "failed", flush_status, checkpoint)
-    error = RuntimeError(reason)
-    error.e3_summary_path = e3_path
-    error.analysis_failure, error.usage_path = _write_partial_usage(request, tally, began, reason, e3_path,
-                                                                    budget_info, checkpoint)
-    raise error
+    return _worker_finish_outcome(outcome, request, tally, began, cancel_sent_at, stop_grace,
+                                  deadline_info, budget_info, silence_limit, flush_status, checkpoint)
 
 
 def prewarm(setup: str | None = None) -> None:
