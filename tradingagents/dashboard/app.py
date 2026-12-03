@@ -134,7 +134,22 @@ def _current_job():
 
 
 # ------------------------------------------------------------------ sidebar
-def sidebar(broker, broker_error):
+def _fallback_summary(cfg) -> str:
+    fallbacks = [f"{t}: {cfg.get(f'{t}_fallback_llm')}"
+                 + (f" ({cfg[f'{t}_fallback_provider']})" if cfg.get(f"{t}_fallback_provider") else "")
+                 for t in ("quick", "deep") if cfg.get(f"{t}_fallback_llm")]
+    return ', '.join(fallbacks) if fallbacks else 'off'
+
+
+def _model_calls_summary() -> str:
+    bounded = service.config_for_source("dashboard")
+    retries = bounded.get("llm_backup_retries")
+    return ("**Model calls:** primary no retries; backup "
+            + (f"{retries} retry" if retries is not None else f"client setting {bounded.get('llm_backup_max_retries')}")
+            + f"; {bounded.get('llm_timeout') or 'no'} s timeout per request")
+
+
+def _run_settings_panel() -> None:
     cfg = DEFAULT_CONFIG
     st.sidebar.header("Run settings")
     st.sidebar.caption("From .env / TRADINGAGENTS_* variables; the same ones the CLI uses.")
@@ -142,20 +157,16 @@ def sidebar(broker, broker_error):
         f"**Provider:** {cfg.get('llm_provider')}  \n"
         f"**Quick model:** {cfg.get('quick_think_llm')}  \n"
         f"**Deep model:** {cfg.get('deep_think_llm')}")
-    fallbacks = [f"{t}: {cfg.get(f'{t}_fallback_llm')}"
-                 + (f" ({cfg[f'{t}_fallback_provider']})" if cfg.get(f"{t}_fallback_provider") else "")
-                 for t in ("quick", "deep") if cfg.get(f"{t}_fallback_llm")]
-    st.sidebar.markdown(f"**E1 backup models:** {', '.join(fallbacks) if fallbacks else 'off'}")
-    bounded = service.config_for_source("dashboard")
-    retries = bounded.get("llm_backup_retries")
-    st.sidebar.markdown(
-        "**Model calls:** primary no retries; backup "
-        + (f"{retries} retry" if retries is not None else f"client setting {bounded.get('llm_backup_max_retries')}")
-        + f"; {bounded.get('llm_timeout') or 'no'} s timeout per request")
+    st.sidebar.markdown(f"**E1 backup models:** {_fallback_summary(cfg)}")
+    st.sidebar.markdown(_model_calls_summary())
     st.sidebar.markdown(f"**E2 data cache:** {'on' if cfg.get('e2_cache_enabled') else 'off'}")
     e3_on = os.getenv("E3_TRACE_ENABLED", "").lower() in {"1", "true", "yes"}
     st.sidebar.markdown(f"**E3 tracing:** {'on (Langfuse)' if e3_on else 'off'}")
     limits_panel()
+
+
+def sidebar(broker, broker_error):
+    _run_settings_panel()
 
     st.sidebar.header("Paper trading")
     if broker is None:
@@ -282,31 +293,33 @@ def progress(job):
 
 
 # ------------------------------------------------------------------ results
-def results(job):
-    if job.status == "deadline_exceeded":
-        st.error(f"Stopped by the deadline, not by you, the budget or a model error. {job.error or ''}")
-        for line in failure_lines(job.run_id, job.failure):
-            st.markdown(line)
-        return
-    if job.status == "budget_exceeded":
-        st.error(f"Stopped by the per-run limit, not by you and not by a model error. {job.error or ''}")
-        st.markdown(run_budget.describe_snapshot(job.budget))
-        summary = _e3_summary_for(job.run_id)
-        if summary is not None:
-            st.markdown(cost_text(service.e3_cost(summary)))
-        return
-    if job.status == "failed":
-        st.error(f"The analysis failed ({job.category or 'error'}): {job.error or 'unknown error'}")
-        if job.hint:
-            st.info(job.hint)
-        for line in failure_lines(job.run_id, job.failure):
-            st.markdown(line)
-        return
-    if job.status != "done":
-        (st.warning if job.status == "cancelled" else st.error)(job.error or job.status)
-        return
-    result = job.result
-    state = result.final_state
+def _stopped_by_deadline(job) -> None:
+    st.error(f"Stopped by the deadline, not by you, the budget or a model error. {job.error or ''}")
+    for line in failure_lines(job.run_id, job.failure):
+        st.markdown(line)
+
+
+def _stopped_by_budget(job) -> None:
+    st.error(f"Stopped by the per-run limit, not by you and not by a model error. {job.error or ''}")
+    st.markdown(run_budget.describe_snapshot(job.budget))
+    summary = _e3_summary_for(job.run_id)
+    if summary is not None:
+        st.markdown(cost_text(service.e3_cost(summary)))
+
+
+def _failed(job) -> None:
+    st.error(f"The analysis failed ({job.category or 'error'}): {job.error or 'unknown error'}")
+    if job.hint:
+        st.info(job.hint)
+    for line in failure_lines(job.run_id, job.failure):
+        st.markdown(line)
+
+
+_STOPPED_VIEWS = {"deadline_exceeded": _stopped_by_deadline, "budget_exceeded": _stopped_by_budget,
+                  "failed": _failed}
+
+
+def _result_header(result) -> None:
     head = st.columns(4)
     head[0].metric("Rating", result.rating)
     head[1].metric("Ticker", result.ticker, help=f"Analysis date {result.trade_date}")
@@ -322,6 +335,9 @@ def results(job):
                    f"{met}; worker start-up included).")
     st.caption(f"Run ID {result.run_id}. Research output, not financial advice.")
 
+
+def _result_tabs(job, result) -> None:
+    state = result.final_state
     tabs = st.tabs(["Decision", "Analysts", "Research debate", "Trader", "Risk debate",
                     "Run metrics", "Paper trade"])
     with tabs[0]:
@@ -338,6 +354,18 @@ def results(job):
         _metrics(result)
     with tabs[6]:
         paper_trade(result, trade_timing.analysis_window(job.started_at, job.finished_at))
+
+
+def results(job):
+    stopped = _STOPPED_VIEWS.get(job.status)
+    if stopped is not None:
+        stopped(job)
+        return
+    if job.status != "done":
+        (st.warning if job.status == "cancelled" else st.error)(job.error or job.status)
+        return
+    _result_header(job.result)
+    _result_tabs(job, job.result)
 
 
 def _analysts(result):
@@ -372,13 +400,30 @@ def _risk(state):
             st.markdown(debate.get(key) or "_None._")
 
 
+def _e2_failure_line(e2: dict) -> str:
+    saved = f", {e2['saved_entries']} saved" if e2.get("saved_entries") is not None else ""
+    return f"**E2 cache:** {e2.get('hits', 0)} hits, {e2.get('misses', 0)} misses{saved}"
+
+
+def _recorded_cost_lines(failure: dict) -> list[str]:
+    """The E2, E3-cost and run-budget lines a failed run recorded."""
+    lines = []
+    if failure.get("e2_cache"):
+        lines.append(_e2_failure_line(failure["e2_cache"]))
+    if failure.get("e3_cost"):
+        lines.append(cost_text(failure["e3_cost"]))
+    if failure.get("run_budget"):
+        lines.append(run_budget.describe_snapshot(failure["run_budget"]))
+    return lines
+
+
 def failure_lines(run_id: str, failure: dict | None) -> list[str]:
     """What a failed run used before it stopped, from its record; nothing is shown that was not reported."""
     lines = [f"Run ID {run_id}."]
-    if failure and failure.get("sdk_retries_observed"):
-        lines.append(f"**Hidden SDK retries observed:** {failure['sdk_retries_observed']}")
     if not failure:
         return lines + ["No usage was recorded before the failure."]
+    if failure.get("sdk_retries_observed"):
+        lines.append(f"**Hidden SDK retries observed:** {failure['sdk_retries_observed']}")
     calls = failure.get("llm_calls") or 0
     lines.append(f"**Before it failed:** {calls} LLM call(s) ({failure.get('llm_calls_succeeded', 0)} succeeded, "
                  f"{failure.get('llm_calls_failed', 0)} failed); {failure.get('tokens_in', 0):,} input and "
@@ -386,15 +431,7 @@ def failure_lines(run_id: str, failure: dict | None) -> list[str]:
     events = failure.get("e1_fallback_events") or []
     lines.append(f"**E1 backup-model switches:** {e1_routing.describe_events(events)}")
     lines.extend(f"- {event}" for event in events)
-    e2 = failure.get("e2_cache")
-    if e2:
-        saved = f", {e2['saved_entries']} saved" if e2.get("saved_entries") is not None else ""
-        lines.append(f"**E2 cache:** {e2.get('hits', 0)} hits, {e2.get('misses', 0)} misses{saved}")
-    if failure.get("e3_cost"):
-        lines.append(cost_text(failure["e3_cost"]))
-    if failure.get("run_budget"):
-        lines.append(run_budget.describe_snapshot(failure["run_budget"]))
-    return lines
+    return lines + _recorded_cost_lines(failure)
 
 
 def _e3_summary_for(run_id: str) -> dict | None:
@@ -426,6 +463,22 @@ def e2_metric_text(usage: dict) -> str:
     return f"{e2['hit_rate_pct']}% ({e2.get('hits', 0)}/{e2.get('hits', 0) + e2.get('misses', 0)})"
 
 
+def _read_e3_summary(path) -> dict | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _e3_cost_and_agents(summary: dict) -> None:
+    st.markdown(cost_text(service.e3_cost(summary)))
+    per_agent = summary.get("per_agent") or {}
+    if per_agent:
+        st.dataframe([{"agent": name, **{k: v for k, v in row.items() if k != "models"},
+                       "models": ", ".join(row.get("models", []))}
+                      for name, row in per_agent.items()], hide_index=True)
+
+
 def _metrics(result):
     usage = result.usage
     cols = st.columns(4)
@@ -439,17 +492,9 @@ def _metrics(result):
     for line in result.fallback_events:
         st.caption(line)
     if result.e3_summary_path:
-        try:
-            summary = json.loads(result.e3_summary_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            summary = None
+        summary = _read_e3_summary(result.e3_summary_path)
         if summary:
-            st.markdown(cost_text(service.e3_cost(summary)))
-            per_agent = summary.get("per_agent") or {}
-            if per_agent:
-                st.dataframe([{"agent": name, **{k: v for k, v in row.items() if k != "models"},
-                               "models": ", ".join(row.get("models", []))}
-                              for name, row in per_agent.items()], hide_index=True)
+            _e3_cost_and_agents(summary)
     else:
         st.caption("E3 tracing is off; turn it on with E3_TRACE_ENABLED=1 for latency and cost per agent.")
     st.caption(f"Saved: {result.usage_path}" + (f" and {result.e3_summary_path}" if result.e3_summary_path else ""))
@@ -642,6 +687,26 @@ def _prewarm_worker() -> bool:
     return True
 
 
+def _restore_panel() -> None:
+    """Restore a completed analysis from this server's in-memory registry."""
+    completed_jobs = {
+        run_id: saved_job
+        for run_id, saved_job in _job_registry().items()
+        if saved_job.status == "done" and saved_job.result is not None
+    }
+    if not completed_jobs:
+        return
+    st.subheader("Restore previous analysis")
+    selected_run = st.selectbox(
+        "Completed analysis",
+        options=list(reversed(completed_jobs)),
+        key="restore_run_selection",
+    )
+    if st.button("Load saved analysis"):
+        st.session_state["job_id"] = selected_run
+        st.rerun()
+
+
 def main():
     _prewarm_worker()
     broker, broker_error = _broker()
@@ -649,23 +714,7 @@ def main():
     sign_in_panel()
     st.title("TradingAgents")
     st.caption("Multi-agent stock research with human-approved Alpaca paper trading. No real money is used.")
-
-    # Restore a completed analysis from this server's in-memory registry.
-    completed_jobs = {
-        run_id: saved_job
-        for run_id, saved_job in _job_registry().items()
-        if saved_job.status == "done" and saved_job.result is not None
-    }
-    if completed_jobs:
-        st.subheader("Restore previous analysis")
-        selected_run = st.selectbox(
-            "Completed analysis",
-            options=list(reversed(completed_jobs)),
-            key="restore_run_selection",
-        )
-        if st.button("Load saved analysis"):
-            st.session_state["job_id"] = selected_run
-            st.rerun()
+    _restore_panel()
 
     job = _current_job()
     running = job is not None and job.running
