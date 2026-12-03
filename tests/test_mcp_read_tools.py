@@ -290,7 +290,8 @@ def test_a_real_mcp_run_can_be_read_back_after_it_ends(phase2_on):  # noqa: F811
 @pytest.mark.unit
 def test_records_outlive_the_worker_process(tmp_path, monkeypatch):
     """A worker run's record is read back after the child has exited, for a completed and a terminated run."""
-    from tests.test_deadlines_and_limits import _children_gone
+    import time
+
     from tests.test_worker import _request
     from tradingagents import worker
     from tradingagents.run_deadline import RunDeadline
@@ -300,13 +301,35 @@ def test_records_outlive_the_worker_process(tmp_path, monkeypatch):
                         "WORKER_FAKE_MARKER": str(tmp_path / "marker")}.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(tools, "results_dir", lambda: tmp_path / "results")
+    # Track only workers borrowed by this test, not workers from earlier tests.
+    borrowed = []
+    original_take = worker.WorkerPool.take
+
+    def tracking_take(self, *args, **kwargs):
+        selected = original_take(self, *args, **kwargs)
+        borrowed.append(selected)
+        return selected
+
+    monkeypatch.setattr(worker.WorkerPool, "take", tracking_take)
+
     done = worker.run_in_worker(_request(tmp_path, analysts=("market",), source="mcp"),
                                 setup="tests.worker_fakes:scripted")
     deadline = RunDeadline(analysis_seconds=120, step_seconds=1.0, grace_seconds=0.5)
     with pytest.raises(service.AnalysisDeadlineExceeded) as stopped:
         worker.run_in_worker(_request(tmp_path, analysts=("market",), source="mcp", deadline=deadline),
                              setup="tests.worker_fakes:hung_market_call")
-    assert _children_gone()                                     # both workers have exited
+    # Completed workers are reaped asynchronously (up to 30 seconds).
+    # Exclude warm spare workers; require both borrowed workers to exit.
+    assert len(borrowed) == 2
+    until = time.monotonic() + 45.0
+    while time.monotonic() < until:
+        if all(not w.process.is_alive() for w in borrowed):
+            break
+        time.sleep(0.1)
+    assert all(not w.process.is_alive() for w in borrowed), (
+        f"Borrowed workers still running: "
+        f"{[w.process.pid for w in borrowed if w.process.is_alive()]}"
+    )
     assert tools.get_report(done.run_id)["sections"]["final_decision"]
     stopped_id = stopped.value.analysis_failure["run_id"]
     metrics = tools.get_run_metrics(stopped_id)
