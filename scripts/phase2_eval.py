@@ -91,8 +91,26 @@ PLANS = {
                                "TRADINGAGENTS_QUICK_FALLBACK_LLM": os.environ.get("EVAL_FORCED_BACKUP", MODEL),
                                "TRADINGAGENTS_DEEP_FALLBACK_LLM": os.environ.get("EVAL_FORCED_BACKUP", MODEL)},
                        "runs": [("NVDA", {})], "est_tokens": 31_000},
+    # Phase 3 (Section 4, 2026-12-03): the phase2 plan's exact conditions and run order on the Phase 3 tree.
+    # Each --out directory starts with an empty E2 cache, so NVDA run 1 is cold and runs 2-3 warm, as in phase2.
+    "phase3": {"tree": HERE, "env": PHASE2, "runs": [(t, {}) for t in STANDARD], "est_tokens": 31_000},
+    # Secondary: the full workflow (all four stock analysts), same models and rounds. Not comparable with the
+    # one-analyst baseline; reported separately.
+    "phase3-full": {"tree": HERE, "env": PHASE2, "runs": [("NVDA", {}), ("AAPL", {}), ("MSFT", {})],
+                    "est_tokens": 60_000,
+                    "cli_args": ["--analysts", "market,sentiment,news,fundamentals"]},
 }
 CLI_ARGS = ["--date", DATE, "--analysts", "market", "--no-checkpoint", "--save", "--no-show"]
+
+
+def _cli_args(plan: dict) -> list[str]:
+    """CLI_ARGS with the plan's own overrides (only --analysts is overridden today)."""
+    override = plan.get("cli_args")
+    if not override:
+        return CLI_ARGS
+    args = list(CLI_ARGS)
+    args[args.index("--analysts") + 1] = override[1]
+    return args
 # Phase 1 baseline as stated in the report's Section 4.2 (used when no phase1 plan was run).
 STATED_PHASE1 = {"latency_median_s": "41.2", "cost_mean_usd": "0.0311", "tokens_mean": "74611",
                  "tokens_in_mean": "n/a", "tokens_out_mean": "n/a", "llm_calls_mean": "n/a",
@@ -237,7 +255,7 @@ def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path
         "git_head": _git(tree, "rev-parse", "HEAD"), "git_dirty_files": _git(tree, "status", "--short").splitlines(),
         "python": sys.version, "imports": imports, "cache_from": str(cache_from) if cache_from else None,
         "packages": subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True).stdout.splitlines(),
-        "conditions": _secret_free(probe_env), "cli_args": CLI_ARGS, "runs": [],
+        "conditions": _secret_free(probe_env), "cli_args": _cli_args(plan), "runs": [],
     }
     rows = []
     for index, (run_id, ticker, extra) in enumerate(runs):
@@ -249,7 +267,7 @@ def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path
         print(f"[{name}] {run_id} ...", flush=True)
         began = time.perf_counter()
         with (run_dir / "console.log").open("w") as log:
-            proc = subprocess.run([sys.executable, "-m", "cli.main", "--ticker", ticker, *CLI_ARGS],
+            proc = subprocess.run([sys.executable, "-m", "cli.main", "--ticker", ticker, *_cli_args(plan)],
                                   cwd=tree, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         wall = round(time.perf_counter() - began, 3)
         row = {"plan": name, "run_id": run_id, "ticker": ticker,

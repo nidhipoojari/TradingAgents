@@ -202,3 +202,23 @@ def test_a_second_provider_is_never_chosen_automatically():
     for tier in ("quick", "deep"):
         assert DEFAULT_CONFIG[f"{tier}_fallback_provider"] is None
         assert e1_routing.backup_provider({"llm_provider": "google", f"{tier}_fallback_llm": "x"}, tier) == "google"
+
+
+# ------------------------------------------------------------------ network unavailable (Section 4.3)
+@pytest.mark.unit
+@pytest.mark.parametrize("error", [
+    ConnectionRefusedError(111, "Connection refused"),
+    RuntimeError("httpx.ConnectError: [Errno -3] Temporary failure in name resolution"),
+    OSError("[Errno 101] Network is unreachable"),
+    type("ConnectError", (Exception,), {})("boom"),
+])
+def test_an_unreachable_provider_is_network_unavailable_with_a_hint(error):
+    assert service.error_category(error) == "network_unavailable"
+    assert "internet connection" in service.failure_hint(error)
+
+
+@pytest.mark.unit
+def test_network_errors_do_not_hide_more_specific_categories():
+    assert service.error_category(RuntimeError("503 UNAVAILABLE: Connection reset by peer")) == "provider_unavailable"
+    assert service.error_category(type("ConnectTimeout", (Exception,), {})("timed out")) == "timeout"
+    assert service.error_category(RuntimeError("429 RESOURCE_EXHAUSTED")) == "rate_limited"

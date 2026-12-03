@@ -46,6 +46,11 @@ as each report is filed, and stops the run at the next step after
 ``TRADINGAGENTS_MCP_TIMEOUT_SECONDS`` (default 900). One analysis runs at a time;
 a second request while one runs is refused at once rather than queued.
 
+Rate limit: ``analyze_stock`` (the only tool that spends model tokens) starts at most
+``TRADINGAGENTS_MCP_MAX_ANALYSES_PER_HOUR`` analyses in any rolling hour (default 20;
+0 or ``off`` turns the limit off). A request over the limit is refused at once, before
+any model call, with the seconds until a slot frees. The four read tools are not limited.
+
 Note: no ``from __future__ import annotations`` here; FastMCP reads the tool's
 type hints, including the Context class imported inside ``create_server``.
 """
@@ -70,6 +75,9 @@ TIMEOUT_ENV = "TRADINGAGENTS_MCP_TIMEOUT_SECONDS"
 REPORT_CHARS_ENV = "TRADINGAGENTS_MCP_MAX_REPORT_CHARS"
 DEFAULT_TIMEOUT_SECONDS = 900.0
 DEFAULT_REPORT_CHARS = 4000
+RATE_ENV = "TRADINGAGENTS_MCP_MAX_ANALYSES_PER_HOUR"
+DEFAULT_ANALYSES_PER_HOUR = 20
+RATE_WINDOW_SECONDS = 3600.0
 
 TOOL_DESCRIPTION = (
     "Run the TradingAgents multi-agent analysis (market, sentiment, news and fundamentals "
@@ -145,6 +153,47 @@ def _env_float(name: str, default: float) -> float:
     except ValueError:
         return default
     return value if value > 0 else default
+
+
+def analyses_per_hour() -> int | None:
+    """The rolling-hour analysis limit from the environment; None when it is off. ValueError when unreadable."""
+    raw = (os.environ.get(RATE_ENV) or "").strip().lower()
+    if raw in ("0", "off", "none", "false", "no"):
+        return None
+    if not raw:
+        return DEFAULT_ANALYSES_PER_HOUR
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{RATE_ENV}={raw!r} is not a whole number of analyses; use a number, or off") from None
+    if value < 0:
+        raise ValueError(f"{RATE_ENV}={raw!r} must be 0 (off) or more")
+    return value or None
+
+
+class AnalysisRateLimit:
+    """At most ``limit`` analyses started in any rolling window (per server process)."""
+
+    def __init__(self, window_seconds: float = RATE_WINDOW_SECONDS, clock: Callable[[], float] | None = None):
+        import time
+
+        self.window = window_seconds
+        self.clock = clock or time.monotonic
+        self.started: list[float] = []
+        self.lock = threading.Lock()
+
+    def admit(self, limit: int | None) -> float | None:
+        """Record a start and return None, or return the seconds until a slot frees (nothing recorded)."""
+        now = self.clock()
+        with self.lock:
+            self.started = [t for t in self.started if now - t < self.window]
+            if limit is not None and len(self.started) >= limit:
+                return max(0.0, self.window - (now - self.started[0]))
+            self.started.append(now)
+            return None
+
+
+_ANALYSIS_RATE = AnalysisRateLimit()
 
 
 def _truncate(text: str | None, limit: int) -> str:
@@ -473,9 +522,14 @@ async def _analyze(ticker, ctx, trade_date, analysts, include_reports, cancel, r
 
     try:
         deadline = interactive_deadline()   # counts from this call; worker start-up included
+        wait = _ANALYSIS_RATE.admit(analyses_per_hour())
     except ValueError as exc:
         raise _Failure(ToolError(f"invalid server setting: {exc}"), "error", "invalid_server_setting",
                        ran=False) from None
+    if wait is not None:
+        raise _Failure(ToolError(f"rate limit exceeded [rate_limited]: at most {analyses_per_hour()} analyses per "
+                                 f"hour on this server ({RATE_ENV}); try again in {wait:.0f}s. Nothing was run."),
+                       "error", "rate_limited", ran=False)
     call = partial(analyze_stock_sync, ticker, trade_date, analysts, include_reports,
                    on_progress=_progress_reporter(ctx), cancel=cancel, run=run, run_id=run_id, deadline=deadline)
     try:

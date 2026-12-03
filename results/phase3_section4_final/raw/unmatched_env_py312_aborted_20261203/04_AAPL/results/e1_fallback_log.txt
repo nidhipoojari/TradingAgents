@@ -1,0 +1,4 @@
+2026-12-03 10:14:58 | deep tier | gemini-3.5-flash-lite failed (GoogleAPIError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand ) -> switching to gemini-3.1-flash-lite
+2026-12-03 10:15:09 | deep tier | BACKUP gemini-3.1-flash-lite also failed (GoogleAPIError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand ) -> run stops
+2026-12-03 10:15:41 | quick tier | gemini-3.5-flash-lite failed (GoogleAPIError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand ) -> switching to gemini-3.1-flash-lite
+2026-12-03 10:15:43 | quick tier | BACKUP gemini-3.1-flash-lite also failed (GoogleAPIError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand ) -> run stops

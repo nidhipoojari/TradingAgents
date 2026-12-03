@@ -140,3 +140,13 @@ def _isolate_config():
     config_module._config = copy.deepcopy(default_config.DEFAULT_CONFIG)
     yield
     config_module._config = copy.deepcopy(default_config.DEFAULT_CONFIG)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_mcp_rate_window():
+    """The MCP analysis rate limit counts per process; each test starts with an empty window."""
+    from tradingagents import mcp_server
+
+    mcp_server._ANALYSIS_RATE.started.clear()
+    yield
+    mcp_server._ANALYSIS_RATE.started.clear()

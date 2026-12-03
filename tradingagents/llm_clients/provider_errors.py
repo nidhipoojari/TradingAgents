@@ -113,6 +113,9 @@ HINTS = {
     "model_not_found": ("The provider does not know this model name (404). Check TRADINGAGENTS_QUICK_THINK_LLM / "
                         "_DEEP_THINK_LLM and the backups against the provider's current model list."),
     "auth": "The provider refused the credentials (401/403). Check the API key for this provider in .env.",
+    "network_unavailable": ("The model provider could not be reached (no network, DNS failure, or connection "
+                            "refused/reset). Check this machine's internet connection or proxy, then try again; the E1 "
+                            "backup cannot help when the network itself is down."),
     "configuration": "The run's configuration is invalid; fix the setting named above and start again.",
 }
 
