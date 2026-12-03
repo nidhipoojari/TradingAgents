@@ -61,25 +61,28 @@ class Decision:
     decided_at_utc: str = field(default_factory=lambda: datetime.now(UTC).isoformat(timespec="seconds"))
 
 
+def _run_in_window(path: Path, since: datetime, now: datetime) -> tuple[datetime, list] | None:
+    """(created, per_call) of one E3 summary inside [since, now], or None (partial/foreign/out of window)."""
+    try:
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        created = datetime.fromisoformat(summary["created_at_utc"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None                    # a partial or foreign file is not evidence
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
+    if since <= created <= now:
+        return created, summary.get("per_call") or []
+    return None
+
+
 def recent_calls(model: str, history_dir: Path, thresholds: Thresholds, now: datetime | None = None) -> list[dict]:
     """The model's calls in the E3 summaries under ``history_dir``, newest run first, within the window."""
     now = now or datetime.now(UTC)
     since = now - timedelta(hours=thresholds.window_hours)
-    runs = []
-    for path in history_dir.glob("*_e3.json"):
-        try:
-            summary = json.loads(path.read_text(encoding="utf-8"))
-            created = datetime.fromisoformat(summary["created_at_utc"])
-        except (OSError, ValueError, KeyError, TypeError):
-            continue                   # a partial or foreign file is not evidence
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=UTC)
-        if since <= created <= now:
-            runs.append((created, summary.get("per_call") or []))
+    runs = [run for path in history_dir.glob("*_e3.json") if (run := _run_in_window(path, since, now))]
     calls: list[dict] = []
     for _created, per_call in sorted(runs, key=lambda r: r[0], reverse=True):
-        mine = [c for c in reversed(per_call) if c.get("model") == model]
-        calls.extend(mine)
+        calls.extend(c for c in reversed(per_call) if c.get("model") == model)
         if len(calls) >= thresholds.window_calls:
             break
     return calls[: thresholds.window_calls]
@@ -99,6 +102,41 @@ def _last_decision(log: Path, tier: str, model: str) -> dict | None:
     return last
 
 
+def _evidence(calls: list[dict]) -> tuple[int, float | None, list[float]]:
+    errors = sum(1 for c in calls if c.get("had_error") and c.get("error_code") in OVERLOAD_CODES)
+    latencies = [c["latency_ms"] / 1000 for c in calls if not c.get("had_error") and c.get("latency_ms")]
+    rate = errors / len(calls) if calls else None
+    return errors, rate, latencies
+
+
+def _decide_demoted(previous: dict, rate: float | None, n_calls: int, t: Thresholds, now: datetime,
+                    base: dict) -> Decision:
+    """The decision when the last one for this tier and model preferred the backup."""
+    since = datetime.fromisoformat(previous["decided_at_utc"])
+    if rate is not None and n_calls >= t.min_calls and rate <= t.recover_error_rate:
+        return Decision(action="keep", reason=f"recovered: overload error rate {rate:.0%} <= "
+                        f"{t.recover_error_rate:.0%} over {n_calls} calls", **base)
+    if now - since >= timedelta(minutes=t.probe_minutes):
+        return Decision(action="keep", reason=f"probe: on the backup since {previous['decided_at_utc']} "
+                        f"(>= {t.probe_minutes:g} min); trying the main model again (the circuit breaker "
+                        "catches it if it still fails)", **base)
+    return Decision(action="prefer_backup", reason=f"still demoted (since {previous['decided_at_utc']}): "
+                    f"error rate {'unknown' if rate is None else f'{rate:.0%}'} has not fallen to "
+                    f"{t.recover_error_rate:.0%}", **{**base, "decided_at_utc": previous["decided_at_utc"]})
+
+
+def _decide_fresh(rate: float | None, n_calls: int, t: Thresholds, base: dict) -> Decision:
+    """The decision when the main model is not currently demoted."""
+    if rate is None or n_calls < t.min_calls:
+        return Decision(action="keep", reason=f"too little evidence: {n_calls} recent calls "
+                        f"(< {t.min_calls}); fixed routing", **base)
+    if rate >= t.demote_error_rate:
+        return Decision(action="prefer_backup", reason=f"overload error rate {rate:.0%} >= "
+                        f"{t.demote_error_rate:.0%} over the last {n_calls} calls", **base)
+    return Decision(action="keep", reason=f"overload error rate {rate:.0%} < {t.demote_error_rate:.0%} over "
+                    f"{n_calls} calls; latency and cost are reported, not used to switch", **base)
+
+
 def decide(config: dict, tier: str, history_dir: Path, thresholds: Thresholds | None = None,
            now: datetime | None = None) -> Decision | None:
     """This run's decision for ``tier``, or None when it has no backup (nothing to choose between)."""
@@ -108,34 +146,14 @@ def decide(config: dict, tier: str, history_dir: Path, thresholds: Thresholds | 
         return None
     now = now or datetime.now(UTC)
     calls = recent_calls(main, history_dir, t, now)
-    errors = sum(1 for c in calls if c.get("had_error") and c.get("error_code") in OVERLOAD_CODES)
-    latencies = [c["latency_ms"] / 1000 for c in calls if not c.get("had_error") and c.get("latency_ms")]
-    rate = errors / len(calls) if calls else None
+    errors, rate, latencies = _evidence(calls)
     base = {"tier": tier, "main_model": main, "backup_model": backup, "calls": len(calls),
             "overload_errors": errors, "error_rate": None if rate is None else round(rate, 3),
             "median_latency_seconds": round(statistics.median(latencies), 2) if latencies else None}
     previous = _last_decision(Path(config["results_dir"]) / LOG_NAME, tier, main)
-    demoted = previous is not None and previous.get("action") == "prefer_backup"
-    if demoted:
-        since = datetime.fromisoformat(previous["decided_at_utc"])
-        if rate is not None and len(calls) >= t.min_calls and rate <= t.recover_error_rate:
-            return Decision(action="keep", reason=f"recovered: overload error rate {rate:.0%} <= "
-                            f"{t.recover_error_rate:.0%} over {len(calls)} calls", **base)
-        if now - since >= timedelta(minutes=t.probe_minutes):
-            return Decision(action="keep", reason=f"probe: on the backup since {previous['decided_at_utc']} "
-                            f"(>= {t.probe_minutes:g} min); trying the main model again (the circuit breaker "
-                            "catches it if it still fails)", **base)
-        return Decision(action="prefer_backup", reason=f"still demoted (since {previous['decided_at_utc']}): "
-                        f"error rate {'unknown' if rate is None else f'{rate:.0%}'} has not fallen to "
-                        f"{t.recover_error_rate:.0%}", **{**base, "decided_at_utc": previous["decided_at_utc"]})
-    if rate is None or len(calls) < t.min_calls:
-        return Decision(action="keep", reason=f"too little evidence: {len(calls)} recent calls "
-                        f"(< {t.min_calls}); fixed routing", **base)
-    if rate >= t.demote_error_rate:
-        return Decision(action="prefer_backup", reason=f"overload error rate {rate:.0%} >= "
-                        f"{t.demote_error_rate:.0%} over the last {len(calls)} calls", **base)
-    return Decision(action="keep", reason=f"overload error rate {rate:.0%} < {t.demote_error_rate:.0%} over "
-                    f"{len(calls)} calls; latency and cost are reported, not used to switch", **base)
+    if previous is not None and previous.get("action") == "prefer_backup":
+        return _decide_demoted(previous, rate, len(calls), t, now, base)
+    return _decide_fresh(rate, len(calls), t, base)
 
 
 def thresholds_from(config: dict) -> Thresholds:

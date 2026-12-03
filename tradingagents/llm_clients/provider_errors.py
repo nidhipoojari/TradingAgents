@@ -68,6 +68,29 @@ def _retry_after(error: BaseException, text: str) -> float | None:
     return None
 
 
+def _is_rate_limit(code: object, text: str, error: BaseException) -> bool:
+    return code == 429 or bool(_RATE.search(text)) or "RateLimit" in type(error).__name__
+
+
+def _is_long_quota(quota_id: str | None, text: str) -> bool:
+    """A 429 that is a daily/monthly quota running out rather than a per-minute rate limit."""
+    if quota_id and _LONG_QUOTA_ID.search(quota_id):
+        return True
+    if "insufficient_quota" in text:
+        return True
+    return bool(_LONG_QUOTA_TEXT.search(text)) and not (quota_id and "PerMinute" in quota_id)
+
+
+def _overload_kind(code: object, text: str, error: BaseException, quota_id: str | None) -> str | None:
+    if _BILLING.search(text) and "credit balance" in text.lower():
+        return "quota_exhausted"       # Anthropic: a 400, not a 429
+    if _is_rate_limit(code, text, error):
+        return "quota_exhausted" if _is_long_quota(quota_id, text) else "rate_limited"
+    if code in (500, 502, 503, 504) or _UNAVAILABLE.search(text):
+        return "unavailable"
+    return None
+
+
 def classify(error: BaseException) -> Overload | None:
     """The overload kind of ``error``, or None when it is not an overload (e.g. 400, 401, 404)."""
     from tradingagents.e3_tracing import error_code
@@ -76,16 +99,8 @@ def classify(error: BaseException) -> Overload | None:
     text = str(error)[:6000]
     quota_id = (_QUOTA_ID.search(text) or [None, None])[1]
     retry_after = _retry_after(error, text)
-    if _BILLING.search(text) and "credit balance" in text.lower():
-        return Overload("quota_exhausted", retry_after, quota_id)       # Anthropic: a 400, not a 429
-    if code == 429 or _RATE.search(text) or "RateLimit" in type(error).__name__:
-        if (quota_id and _LONG_QUOTA_ID.search(quota_id)) or "insufficient_quota" in text \
-                or (_LONG_QUOTA_TEXT.search(text) and not (quota_id and "PerMinute" in quota_id)):
-            return Overload("quota_exhausted", retry_after, quota_id)
-        return Overload("rate_limited", retry_after, quota_id)
-    if code in (500, 502, 503, 504) or _UNAVAILABLE.search(text):
-        return Overload("unavailable", retry_after, quota_id)
-    return None
+    kind = _overload_kind(code, text, error, quota_id)
+    return None if kind is None else Overload(kind, retry_after, quota_id)
 
 
 HINTS = {

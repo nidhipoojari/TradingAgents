@@ -323,77 +323,96 @@ class AlpacaPaperBroker:
         with when the order was handed to Alpaca and when Alpaca acknowledged it, as ``timing`` on the
         ``submitted`` line. Measurement only: it is read by no check and cannot stop or alter an order.
         """
+        self._authorize(order)
+        effective = _effective_limits(limits)
+
+        with _SUBMIT_LOCK, self.ledger.lock():
+            earlier = self._earlier_receipt(order, source, effective)
+            if earlier is not None:
+                return earlier
+            request, checked = self._fresh_checks(order, limits, effective)
+            _record_approval_decision(order, on_approved)
+            self._record("approved", order, source, effective, **checked)
+            return self._send(order, request, source, effective, checked, analysis_timing)
+
+    def _authorize(self, order: ApprovedOrder) -> None:
+        """The approval, its session binding, the ledger and the paper endpoint; raises on any failure."""
         if not isinstance(order, ApprovedOrder):
             raise TypeError("only an ApprovedOrder (see order_policy.approve) can be submitted")
         problems = verify_approval(order)
         if not problems and self.sessions is not None:
-            if order.session_ref:
-                problems = self.sessions.check_ref(order.session_ref)
-            elif order.auth_method != "none":
-                problems = ["The approval is not bound to a dashboard session; sign in and approve again."]
+            problems = self._session_problems(order)
         if problems:
             raise OrderRejected(problems)
         if self.ledger is None:
             raise BrokerNotConfigured("an audit ledger is required to submit paper orders")
         _assert_paper(self.trading)
-        effective = _effective_limits(limits)
 
-        with _SUBMIT_LOCK, self.ledger.lock():
-            if seen := self.ledger.find(order.client_order_id):
-                return OrderReceipt(**{**_receipt_fields(seen), "duplicate": True})
-            existing = self._existing(order.client_order_id)
-            if existing is not None:
-                receipt = self._receipt(existing, order, duplicate=True)
-                # Placed earlier, missing from this ledger: this approval sent nothing, so it names no decision.
-                self._record("submitted", replace(order, decision_id=""), source, effective, receipt=receipt)
-                return receipt
+    def _session_problems(self, order: ApprovedOrder) -> list[str]:
+        if order.session_ref:
+            return self.sessions.check_ref(order.session_ref)
+        if order.auth_method != "none":
+            return ["The approval is not bound to a dashboard session; sign in and approve again."]
+        return []
 
-            # Fresh numbers: buying power, position, price and the market clock may
-            # have moved since approval.
-            account = self.account()
-            if account.trading_blocked:
-                raise BrokerError("the paper account is blocked from trading")
-            held = self.long_position(order.ticker)
-            price = self.latest_price(order.ticker)
-            clock = self.market_clock()
-            if price is None:
-                raise OrderRejected([f"No current price for {order.ticker}, so the order value cannot be "
-                                     "checked; nothing was sent."])
-            proposal = propose_order(order.ticker, order.rating, held)
-            problems = ([] if proposal.side is order.side else
-                        [f"the account no longer allows a {order.side.value} of {order.ticker}: {proposal.reason}"])
-            problems += check_order(proposal, order.qty, price, buying_power=account.buying_power,
-                                    held_long_qty=held, limits=effective, order_type=order.order_type,
-                                    limit_price=order.limit_price, market_open=clock.is_open)
-            if problems:
-                raise OrderRejected(problems)
+    def _earlier_receipt(self, order: ApprovedOrder, source: str, effective: OrderLimits) -> OrderReceipt | None:
+        """The receipt of an earlier order with this client order ID (ledger first, then Alpaca), or None."""
+        if seen := self.ledger.find(order.client_order_id):
+            return OrderReceipt(**{**_receipt_fields(seen), "duplicate": True})
+        existing = self._existing(order.client_order_id)
+        if existing is None:
+            return None
+        receipt = self._receipt(existing, order, duplicate=True)
+        # Placed earlier, missing from this ledger: this approval sent nothing, so it names no decision.
+        self._record("submitted", replace(order, decision_id=""), source, effective, receipt=receipt)
+        return receipt
 
-            request = _order_request(order.ticker, order.qty, order.side, order.client_order_id,
-                                     order.order_type, order.limit_price)
-            worst = _final_cap_check(request, order, price, limits)
-            checked = {"checked_price": price, "checked_buying_power": account.buying_power,
-                       "checked_long_qty": held, "checked_notional": round(order.qty * worst, 2),
-                       "order_type": order.order_type.value, "limit_price": order.limit_price,
-                       "market_open": clock.is_open, "next_open": clock.next_open}
-            if on_approved is not None:
-                try:
-                    on_approved(order)
-                except Exception as exc:  # noqa: BLE001 - an approval that is not on record sends nothing
-                    raise ApprovalNotRecorded(f"the approval could not be recorded ({type(exc).__name__}); "
-                                              "nothing was sent") from None
-            self._record("approved", order, source, effective, **checked)
-            sent_at = trade_timing.utc_now()
-            try:
-                placed = self.trading.submit_order(order_data=request)
-            except Exception as exc:  # noqa: BLE001
-                error = f"{type(exc).__name__}: {exc}"
-                self._record("failed", order, source, effective, error=error[:500], **checked)
-                raise SubmissionFailed(f"Alpaca did not accept the order: {error}") from None
-            acknowledged_at = trade_timing.utc_now()
-            receipt = self._receipt(placed, order, duplicate=False)
-            timing = trade_timing.measurements(analysis_timing, sent_at, acknowledged_at)
-            self._record("submitted", order, source, effective, receipt=receipt, timing=timing, **checked)
-            return receipt
+    def _fresh_checks(self, order: ApprovedOrder, limits: OrderLimits | None,
+                      effective: OrderLimits) -> tuple[Any, dict]:
+        """Re-check the order against fresh account numbers; returns (request, checked figures)."""
+        # Fresh numbers: buying power, position, price and the market clock may
+        # have moved since approval.
+        account = self.account()
+        if account.trading_blocked:
+            raise BrokerError("the paper account is blocked from trading")
+        held = self.long_position(order.ticker)
+        price = self.latest_price(order.ticker)
+        clock = self.market_clock()
+        if price is None:
+            raise OrderRejected([f"No current price for {order.ticker}, so the order value cannot be "
+                                 "checked; nothing was sent."])
+        proposal = propose_order(order.ticker, order.rating, held)
+        problems = ([] if proposal.side is order.side else
+                    [f"the account no longer allows a {order.side.value} of {order.ticker}: {proposal.reason}"])
+        problems += check_order(proposal, order.qty, price, buying_power=account.buying_power,
+                                held_long_qty=held, limits=effective, order_type=order.order_type,
+                                limit_price=order.limit_price, market_open=clock.is_open)
+        if problems:
+            raise OrderRejected(problems)
+        request = _order_request(order.ticker, order.qty, order.side, order.client_order_id,
+                                 order.order_type, order.limit_price)
+        worst = _final_cap_check(request, order, price, limits)
+        checked = {"checked_price": price, "checked_buying_power": account.buying_power,
+                   "checked_long_qty": held, "checked_notional": round(order.qty * worst, 2),
+                   "order_type": order.order_type.value, "limit_price": order.limit_price,
+                   "market_open": clock.is_open, "next_open": clock.next_open}
+        return request, checked
+
+    def _send(self, order: ApprovedOrder, request, source: str, effective: OrderLimits, checked: dict,
+              analysis_timing: dict | None) -> OrderReceipt:
+        """Hand the request to Alpaca and record ``submitted`` or ``failed``."""
+        sent_at = trade_timing.utc_now()
+        try:
+            placed = self.trading.submit_order(order_data=request)
+        except Exception as exc:  # noqa: BLE001
+            error = f"{type(exc).__name__}: {exc}"
+            self._record("failed", order, source, effective, error=error[:500], **checked)
+            raise SubmissionFailed(f"Alpaca did not accept the order: {error}") from None
+        acknowledged_at = trade_timing.utc_now()
+        receipt = self._receipt(placed, order, duplicate=False)
+        timing = trade_timing.measurements(analysis_timing, sent_at, acknowledged_at)
+        self._record("submitted", order, source, effective, receipt=receipt, timing=timing, **checked)
+        return receipt
 
     @staticmethod
     def _receipt(raw, order: ApprovedOrder, duplicate: bool) -> OrderReceipt:
@@ -451,6 +470,24 @@ def _effective_limits(limits: OrderLimits | None) -> OrderLimits:
     return OrderLimits(min(configured.max_notional, limits.max_notional))
 
 
+def _record_approval_decision(order: ApprovedOrder, on_approved) -> None:
+    """Run the dashboard's approval-decision log; an approval that is not on record sends nothing."""
+    if on_approved is None:
+        return
+    try:
+        on_approved(order)
+    except Exception as exc:  # noqa: BLE001 - an approval that is not on record sends nothing
+        raise ApprovalNotRecorded(f"the approval could not be recorded ({type(exc).__name__}); "
+                                  "nothing was sent") from None
+
+
+def _request_matches(request, order: ApprovedOrder, qty: int | None, side: Side) -> bool:
+    """True when the request about to be sent is exactly the approved order."""
+    return (qty == order.qty and side is order.side and OrderType.LIMIT is order.order_type
+            and getattr(request, "limit_price", None) == order.limit_price
+            and getattr(request, "client_order_id", None) == order.client_order_id)
+
+
 def _final_cap_check(request, order: ApprovedOrder, price: float,
                      caller_limits: OrderLimits | None) -> float:
     """The last gate, on the request object itself, just before it goes to Alpaca.
@@ -469,12 +506,8 @@ def _final_cap_check(request, order: ApprovedOrder, price: float,
     if raw_type != OrderType.LIMIT.value or getattr(request, "limit_price", None) is None:
         raise OrderRejected([f"Final check: only limit orders are sent, not {raw_type or 'an untyped order'}; "
                              "nothing was sent."])
-    kind = OrderType.LIMIT
-    mismatched = (qty != order.qty or side is not order.side or kind is not order.order_type
-                  or getattr(request, "limit_price", None) != order.limit_price
-                  or getattr(request, "client_order_id", None) != order.client_order_id)
-    worst = worst_case_price(side, kind, price, getattr(request, "limit_price", None))
-    if mismatched or worst is None or qty is None:
+    worst = worst_case_price(side, OrderType.LIMIT, price, getattr(request, "limit_price", None))
+    if not _request_matches(request, order, qty, side) or worst is None or qty is None:
         raise OrderRejected(["The order about to be sent does not match the approved order; nothing was sent."])
     if exceeds(qty, worst, cap):
         raise OrderRejected([f"Final check: ${qty * worst:,.2f} is over the ${cap:,.2f} limit; nothing was sent."])

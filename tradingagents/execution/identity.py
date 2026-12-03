@@ -128,6 +128,32 @@ def confirmed_recently(identity: Identity, seconds: int = STEP_UP_SECONDS) -> bo
     return _within(confirmed, identity.confirmed_mono, seconds + 5)
 
 
+def _credential_problem(identity: Identity) -> str | None:
+    """Why the signature, method or subject is not acceptable, or None."""
+    if not identity.signature or not hmac.compare_digest(identity.signature, _sign(identity)):
+        return "The sign-in could not be verified; sign in again."
+    if identity.method not in AUTHENTICATED_METHODS or not identity.subject:
+        return "The sign-in has no authenticated user; sign in again."
+    return None
+
+
+def _age_problem(identity: Identity) -> str | None:
+    """Why the sign-in time is unreadable, expired or in the future, or None."""
+    try:
+        authenticated = datetime.fromisoformat(identity.authenticated_at)
+    except ValueError:
+        return "The sign-in time cannot be read; sign in again."
+    # A future sign-in time (the clock stepped back) is allowed a minute's slack, then refused; the monotonic
+    # age, which no clock step changes, must also be within the lifetime.
+    wall_age = (_now() - authenticated).total_seconds()
+    mono_age = _monotonic() - identity.authenticated_mono
+    if wall_age > SESSION_TTL_SECONDS or mono_age > SESSION_TTL_SECONDS or mono_age < 0:
+        return "The sign-in has expired; sign in again."
+    if wall_age < -60:
+        return "The sign-in time is in the future (the clock changed); sign in again."
+    return None
+
+
 def verify_identity(identity, store: SessionStore | None = None) -> list[str]:
     """Why ``identity`` is not a current, signed sign-in; empty when it is.
 
@@ -136,22 +162,9 @@ def verify_identity(identity, store: SessionStore | None = None) -> list[str]:
     """
     if not isinstance(identity, Identity):
         return ["Sign in to approve paper orders."]
-    if not identity.signature or not hmac.compare_digest(identity.signature, _sign(identity)):
-        return ["The sign-in could not be verified; sign in again."]
-    if identity.method not in AUTHENTICATED_METHODS or not identity.subject:
-        return ["The sign-in has no authenticated user; sign in again."]
-    try:
-        authenticated = datetime.fromisoformat(identity.authenticated_at)
-    except ValueError:
-        return ["The sign-in time cannot be read; sign in again."]
-    # A future sign-in time (the clock stepped back) is allowed a minute's slack, then refused; the monotonic
-    # age, which no clock step changes, must also be within the lifetime.
-    wall_age = (_now() - authenticated).total_seconds()
-    mono_age = _monotonic() - identity.authenticated_mono
-    if wall_age > SESSION_TTL_SECONDS or mono_age > SESSION_TTL_SECONDS or mono_age < 0:
-        return ["The sign-in has expired; sign in again."]
-    if wall_age < -60:
-        return ["The sign-in time is in the future (the clock changed); sign in again."]
+    problem = _credential_problem(identity) or _age_problem(identity)
+    if problem:
+        return [problem]
     if store is not None:
         if not identity.session:
             return ["The sign-in has no server-side session; sign in again."]
@@ -332,29 +345,46 @@ class SessionStore:
     def check(self, token: str, *, touch: bool = True) -> list[str]:
         return self.check_ref(session_ref(token), touch=touch)
 
+    @staticmethod
+    def _row_problem(row) -> str | None:
+        """Why a stored session row is unusable before any time check (unknown, signed out, restarted)."""
+        if row is None:
+            return "The session is unknown; sign in again."
+        _instance, _created, _last_seen, revoked = row
+        if revoked:
+            return "The session was signed out; sign in again."
+        if row[0] != _INSTANCE:
+            return "The dashboard restarted since this sign-in; sign in again."
+        return None
+
+    @staticmethod
+    def _time_problem(now: float, created: float, last_seen: float, mono: list, mono_now: float) -> str | None:
+        """Why the session has expired, gone idle or starts in the future, or None."""
+        if now - created > SESSION_TTL_SECONDS or mono_now - mono[0] > SESSION_TTL_SECONDS:
+            return "The session has expired; sign in again."
+        if now - last_seen > IDLE_TIMEOUT_SECONDS or mono_now - mono[1] > IDLE_TIMEOUT_SECONDS:
+            return "The session was idle too long; sign in again."
+        if now < created - 60:
+            return "The session time is in the future (the clock changed); sign in again."
+        return None
+
     def check_ref(self, ref: str, *, touch: bool = True) -> list[str]:
         now = self._ts()
         with self._db() as db:
             row = db.execute("SELECT instance, created, last_seen, revoked FROM sessions WHERE ref = ?",
                              (ref,)).fetchone()
-            if row is None:
-                return ["The session is unknown; sign in again."]
-            instance, created, last_seen, revoked = row
-            if revoked:
-                return ["The session was signed out; sign in again."]
-            if instance != _INSTANCE:
-                return ["The dashboard restarted since this sign-in; sign in again."]
+            problem = self._row_problem(row)
+            if problem:
+                return [problem]
+            _instance, created, last_seen, _revoked = row
             with _SESSION_MONO_LOCK:
                 mono = _SESSION_MONO.get(ref)
             if mono is None:        # opened by no store in this process (sessions never outlive their process)
                 return ["The session is unknown to this dashboard start; sign in again."]
             mono_now = _monotonic()
-            if now - created > SESSION_TTL_SECONDS or mono_now - mono[0] > SESSION_TTL_SECONDS:
-                return ["The session has expired; sign in again."]
-            if now - last_seen > IDLE_TIMEOUT_SECONDS or mono_now - mono[1] > IDLE_TIMEOUT_SECONDS:
-                return ["The session was idle too long; sign in again."]
-            if now < created - 60:
-                return ["The session time is in the future (the clock changed); sign in again."]
+            problem = self._time_problem(now, created, last_seen, mono, mono_now)
+            if problem:
+                return [problem]
             if touch:
                 db.execute("UPDATE sessions SET last_seen = ? WHERE ref = ?", (now, ref))
                 with _SESSION_MONO_LOCK:

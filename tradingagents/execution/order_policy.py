@@ -139,6 +139,33 @@ def _signature(order: ApprovedOrder) -> str:
     return hmac.new(_APPROVAL_KEY, payload, hashlib.sha256).hexdigest()
 
 
+def _approver_problems(order: ApprovedOrder) -> list[str]:
+    problems = []
+    if not (order.approved_by or "").strip():
+        problems.append("The approval does not name who approved it.")
+    if auth.auth_required() and order.auth_method not in auth.AUTHENTICATED_METHODS:
+        problems.append("Paper orders require a signed-in approver, and this approval has none.")
+    return problems
+
+
+def _approval_age_problems(order: ApprovedOrder) -> list[str]:
+    try:
+        approved_at = datetime.fromisoformat(order.approved_at)
+    except (TypeError, ValueError):
+        return ["The approval time cannot be read; approve the order again."]
+    # The older of the two ages counts, so a clock step in either direction can expire an approval early but
+    # never keep it valid longer than APPROVAL_TTL_SECONDS of real time.
+    wall_age = (_now() - approved_at).total_seconds()
+    mono_age = _monotonic() - order.approved_mono
+    age = max(wall_age, mono_age)
+    if age > APPROVAL_TTL_SECONDS:
+        return [f"The approval is {age:.0f}s old, past the "
+                f"{APPROVAL_TTL_SECONDS}s limit; check the order and approve it again."]
+    if wall_age < -5 or mono_age < -5:
+        return ["The approval time is in the future; approve the order again."]
+    return []
+
+
 def verify_approval(order: ApprovedOrder) -> list[str]:
     """Why this order's approval is not valid now; empty when it is.
 
@@ -151,26 +178,7 @@ def verify_approval(order: ApprovedOrder) -> list[str]:
     if not order.approval or not hmac.compare_digest(order.approval, _signature(order)):
         return ["The order does not carry a valid approval (it was not approved as it stands); "
                 "approve it again."]
-    problems = []
-    if not (order.approved_by or "").strip():
-        problems.append("The approval does not name who approved it.")
-    if auth.auth_required() and order.auth_method not in auth.AUTHENTICATED_METHODS:
-        problems.append("Paper orders require a signed-in approver, and this approval has none.")
-    try:
-        approved_at = datetime.fromisoformat(order.approved_at)
-    except (TypeError, ValueError):
-        return [*problems, "The approval time cannot be read; approve the order again."]
-    # The older of the two ages counts, so a clock step in either direction can expire an approval early but
-    # never keep it valid longer than APPROVAL_TTL_SECONDS of real time.
-    wall_age = (_now() - approved_at).total_seconds()
-    mono_age = _monotonic() - order.approved_mono
-    age = max(wall_age, mono_age)
-    if age > APPROVAL_TTL_SECONDS:
-        problems.append(f"The approval is {age:.0f}s old, past the "
-                        f"{APPROVAL_TTL_SECONDS}s limit; check the order and approve it again.")
-    elif wall_age < -5 or mono_age < -5:
-        problems.append("The approval time is in the future; approve the order again.")
-    return problems
+    return [*_approver_problems(order), *_approval_age_problems(order)]
 
 
 def _is_price(value) -> bool:
@@ -207,6 +215,37 @@ def worst_case_price(side: Side, order_type: OrderType, price: float | None,
     return max(float(limit_price), float(price)) if _is_price(price) else float(limit_price)
 
 
+def _value_problems(side: Side, whole: int, worst: float, *, buying_power: float, held_long_qty: float,
+                    limits: OrderLimits) -> list[str]:
+    """The cap, buying-power and no-short checks on a whole-share limit order valued at ``worst``."""
+    problems = []
+    notional = whole * worst
+    basis = "at the limit price" if side is Side.BUY else "at the higher of the latest and limit prices"
+    if exceeds(whole, worst, limits.max_notional):
+        problems.append(f"Order value ${notional:,.2f} ({basis}) is over the ${limits.max_notional:,.2f} "
+                        f"limit ({MAX_NOTIONAL_ENV}).")
+    if side is Side.BUY and exceeds(whole, worst, max(buying_power or 0.0, 0.0)):
+        problems.append(f"Order value ${notional:,.2f} ({basis}) is more than the buying power "
+                        f"${buying_power:,.2f}.")
+    if side is Side.SELL:
+        held = held_long_qty if held_long_qty and held_long_qty > 0 else 0.0
+        if whole > held:
+            problems.append(f"Selling {whole} shares would go below zero: only {held:g} are held. "
+                            "Short selling is not supported.")
+    return problems
+
+
+def _limit_kind(order_type) -> tuple[OrderType | None, list[str]]:
+    """(OrderType.LIMIT, []) or (None, why the order type is refused)."""
+    try:
+        kind = OrderType(order_type)
+    except ValueError:
+        return None, [f"Unknown order type {order_type!r}; paper orders are limit orders."]
+    if kind is not OrderType.LIMIT:
+        return None, [MARKET_ORDERS_DISABLED]
+    return kind, []
+
+
 def check_order(proposal: OrderProposal, qty, price, *, buying_power: float,
                 held_long_qty: float, limits: OrderLimits, order_type: OrderType | str = OrderType.LIMIT,
                 limit_price: float | None = None, market_open: bool | None = None) -> list[str]:
@@ -217,13 +256,9 @@ def check_order(proposal: OrderProposal, qty, price, *, buying_power: float,
     """
     if not proposal.allowed:
         return [proposal.reason]
-    try:
-        kind = OrderType(order_type)
-    except ValueError:
-        return [f"Unknown order type {order_type!r}; paper orders are limit orders."]
-    if kind is not OrderType.LIMIT:
-        return [MARKET_ORDERS_DISABLED]
-    problems = []
+    kind, problems = _limit_kind(order_type)
+    if kind is None:
+        return problems
     whole = whole_shares(qty)
     if whole is None:
         problems.append("Enter the quantity as a whole number of shares, 1 or more.")
@@ -231,19 +266,32 @@ def check_order(proposal: OrderProposal, qty, price, *, buying_power: float,
     worst = worst_case_price(proposal.side, kind, price, limit_price)
     if problems or worst is None:
         return problems or ["The order value cannot be checked."]
-    notional = whole * worst
-    basis = "at the limit price" if proposal.side is Side.BUY else "at the higher of the latest and limit prices"
-    if exceeds(whole, worst, limits.max_notional):
-        problems.append(f"Order value ${notional:,.2f} ({basis}) is over the ${limits.max_notional:,.2f} "
-                        f"limit ({MAX_NOTIONAL_ENV}).")
-    if proposal.side is Side.BUY and exceeds(whole, worst, max(buying_power or 0.0, 0.0)):
-        problems.append(f"Order value ${notional:,.2f} ({basis}) is more than the buying power "
-                        f"${buying_power:,.2f}.")
-    if proposal.side is Side.SELL:
-        held = held_long_qty if held_long_qty and held_long_qty > 0 else 0.0
-        if whole > held:
-            problems.append(f"Selling {whole} shares would go below zero: only {held:g} are held. "
-                            "Short selling is not supported.")
+    return _value_problems(proposal.side, whole, worst, buying_power=buying_power,
+                           held_long_qty=held_long_qty, limits=limits)
+
+
+def _approver(identity: auth.Identity | None, approved_by: str | None) -> tuple[str, str, str, list[str]]:
+    """(who, auth method, session ref, problems) for the person approving the order."""
+    if identity is not None or auth.auth_required():
+        problems = auth.verify_identity(identity)
+        if not problems and not auth.confirmed_recently(identity):
+            problems = [f"Re-enter your password to approve this order (a confirmation lasts "
+                        f"{auth.STEP_UP_SECONDS // 60} minutes)."]
+        if problems:
+            return "", "none", "", problems
+        return identity.subject, identity.method, auth.session_ref(identity.session), []
+    who = (approved_by or "").strip()
+    return who, "none", "", ([] if who else ["Name the person approving the order."])
+
+
+def _consent_problems(confirmed: bool, trade_date: str | None, today: str | None,
+                      stale_acknowledged: bool) -> list[str]:
+    problems = []
+    if trade_date and today and trade_date != today and not stale_acknowledged:
+        problems.append(f"The analysis is for {trade_date}, not today ({today}); "
+                        "confirm you want to act on it anyway.")
+    if confirmed is not True:
+        problems.append("Tick the approval box for this order before submitting.")
     return problems
 
 
@@ -264,24 +312,9 @@ def approve(proposal: OrderProposal, qty, price, *, run_id: str, buying_power: f
     problems = check_order(proposal, qty, price, buying_power=buying_power, held_long_qty=held_long_qty,
                            limits=limits, order_type=order_type, limit_price=limit_price,
                            market_open=market_open)
-    if trade_date and today and trade_date != today and not stale_acknowledged:
-        problems.append(f"The analysis is for {trade_date}, not today ({today}); "
-                        "confirm you want to act on it anyway.")
-    if confirmed is not True:
-        problems.append("Tick the approval box for this order before submitting.")
-    session = ""
-    if identity is not None or auth.auth_required():
-        identity_problems = auth.verify_identity(identity)
-        if not identity_problems and not auth.confirmed_recently(identity):
-            identity_problems = [f"Re-enter your password to approve this order (a confirmation lasts "
-                                 f"{auth.STEP_UP_SECONDS // 60} minutes)."]
-        problems += identity_problems
-        who, method = (identity.subject, identity.method) if not identity_problems else ("", "none")
-        session = auth.session_ref(identity.session) if not identity_problems else ""
-    else:
-        who, method = (approved_by or "").strip(), "none"
-        if not who:
-            problems.append("Name the person approving the order.")
+    problems += _consent_problems(confirmed, trade_date, today, stale_acknowledged)
+    who, method, session, approver_problems = _approver(identity, approved_by)
+    problems += approver_problems
     if problems:
         raise OrderRejected(problems)
     kind = OrderType(order_type)
