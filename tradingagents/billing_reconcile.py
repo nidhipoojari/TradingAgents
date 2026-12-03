@@ -24,24 +24,37 @@ DATE_COLUMNS = ("Usage start date", "usage_start_time", "Date", "date", "Day")
 COST_COLUMNS = ("Cost ($)", "Cost (USD)", "cost", "Cost", "Unrounded Cost ($)")
 
 
+def _in_range(day: date, start: date | None, end: date | None) -> bool:
+    return not ((start and day < start) or (end and day > end))
+
+
+def _read_e3_summary(path: Path) -> tuple[date, dict] | None:
+    try:
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        return datetime.fromisoformat(summary["created_at_utc"]).date(), summary
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _add_e3_run(row: dict, summary: dict) -> None:
+    row["runs"] += 1
+    full = summary.get("estimated_cost_usd")
+    partial = summary.get("estimated_cost_usd_successful_calls")
+    if full is None:
+        row["runs_without_full_estimate"] += 1
+    row["estimate_usd"] += float(full if full is not None else (partial or 0.0))
+
+
 def e3_by_day(e3_dirs: list[Path], start: date | None = None, end: date | None = None) -> dict[str, dict]:
     days: dict[str, dict] = {}
     for directory in e3_dirs:
         for path in sorted(Path(directory).rglob("*_e3.json")):
-            try:
-                summary = json.loads(path.read_text(encoding="utf-8"))
-                day = datetime.fromisoformat(summary["created_at_utc"]).date()
-            except (OSError, ValueError, KeyError, TypeError):
+            loaded = _read_e3_summary(path)
+            if loaded is None or not _in_range(loaded[0], start, end):
                 continue
-            if (start and day < start) or (end and day > end):
-                continue
+            day, summary = loaded
             row = days.setdefault(day.isoformat(), {"runs": 0, "estimate_usd": 0.0, "runs_without_full_estimate": 0})
-            row["runs"] += 1
-            full = summary.get("estimated_cost_usd")
-            partial = summary.get("estimated_cost_usd_successful_calls")
-            if full is None:
-                row["runs_without_full_estimate"] += 1
-            row["estimate_usd"] += float(full if full is not None else (partial or 0.0))
+            _add_e3_run(row, summary)
     return days
 
 
@@ -70,32 +83,36 @@ def _day(text: str) -> date:
     raise ValueError(f"unrecognised date in the billing CSV: {text!r}")
 
 
+def _row_matches(row: dict, filters: dict[str, str]) -> bool:
+    return all(value.lower() in (row.get(name) or "").lower() for name, value in filters.items())
+
+
+def _amount(text: str | None) -> float:
+    return float((text or "0").replace("$", "").replace(",", "").strip() or 0)
+
+
 def billed_by_day(billing_csv: Path, *, date_column: str | None = None, cost_column: str | None = None,
                   filters: dict[str, str] | None = None, start: date | None = None,
                   end: date | None = None) -> dict[str, float]:
     days: dict[str, float] = {}
+    filters = filters or {}
     with Path(billing_csv).open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         header = reader.fieldnames or []
         when = _column(header, date_column, DATE_COLUMNS, "date")
         cost = _column(header, cost_column, COST_COLUMNS, "cost")
-        for name in (filters or {}):
+        for name in filters:
             _column(header, name, (), "filter")
         for row in reader:
-            if any(value.lower() not in (row.get(name) or "").lower() for name, value in (filters or {}).items()):
+            if not _row_matches(row, filters):
                 continue
             day = _day(row[when])
-            if (start and day < start) or (end and day > end):
-                continue
-            amount = float((row[cost] or "0").replace("$", "").replace(",", "").strip() or 0)
-            days[day.isoformat()] = days.get(day.isoformat(), 0.0) + amount
+            if _in_range(day, start, end):
+                days[day.isoformat()] = days.get(day.isoformat(), 0.0) + _amount(row[cost])
     return days
 
 
-def reconcile(e3_dirs: list[Path], billing_csv: Path | None = None, **kwargs) -> dict:
-    start, end = kwargs.pop("start", None), kwargs.pop("end", None)
-    estimates = e3_by_day(e3_dirs, start, end)
-    billed = billed_by_day(billing_csv, start=start, end=end, **kwargs) if billing_csv else None
+def _day_rows(estimates: dict[str, dict], billed: dict[str, float] | None) -> list[dict]:
     rows = []
     for day in sorted(set(estimates) | set(billed or {})):
         e = estimates.get(day, {"runs": 0, "estimate_usd": 0.0, "runs_without_full_estimate": 0})
@@ -105,6 +122,25 @@ def reconcile(e3_dirs: list[Path], billing_csv: Path | None = None, **kwargs) ->
             row["billed_usd"] = round(billed.get(day, 0.0), 6)
             row["difference_usd"] = round(row["billed_usd"] - row["e3_estimate_usd"], 6)
         rows.append(row)
+    return rows
+
+
+def _add_billed_totals(report: dict, rows: list[dict], billing_csv: Path, total_estimate: float) -> None:
+    report["billed_usd"] = round(sum(r["billed_usd"] for r in rows), 6)
+    report["billing_status"] = (f"actual, from the billing export {Path(billing_csv).name} (as supplied; "
+                                "exports lag by up to a day or two and round small amounts)")
+    report["difference_usd"] = round(report["billed_usd"] - total_estimate, 6)
+    other = [r["day"] for r in rows if r["runs"] == 0 and r["billed_usd"]]
+    if other:
+        report["note"] = (f"{len(other)} billed day(s) with no E3 run here (other usage of the same key/project, "
+                          f"or E3 records kept elsewhere), e.g. {other[0]}")
+
+
+def reconcile(e3_dirs: list[Path], billing_csv: Path | None = None, **kwargs) -> dict:
+    start, end = kwargs.pop("start", None), kwargs.pop("end", None)
+    estimates = e3_by_day(e3_dirs, start, end)
+    billed = billed_by_day(billing_csv, start=start, end=end, **kwargs) if billing_csv else None
+    rows = _day_rows(estimates, billed)
     total_estimate = round(sum(r["e3_estimate_usd"] for r in rows), 6)
     report = {
         "days": rows,
@@ -114,12 +150,5 @@ def reconcile(e3_dirs: list[Path], billing_csv: Path | None = None, **kwargs) ->
         "billing_status": "not verified: no billing export supplied",
     }
     if billed is not None:
-        report["billed_usd"] = round(sum(r["billed_usd"] for r in rows), 6)
-        report["billing_status"] = (f"actual, from the billing export {Path(billing_csv).name} (as supplied; "
-                                    "exports lag by up to a day or two and round small amounts)")
-        report["difference_usd"] = round(report["billed_usd"] - total_estimate, 6)
-        other = [r["day"] for r in rows if r["runs"] == 0 and r["billed_usd"]]
-        if other:
-            report["note"] = (f"{len(other)} billed day(s) with no E3 run here (other usage of the same key/project, "
-                              f"or E3 records kept elsewhere), e.g. {other[0]}")
+        _add_billed_totals(report, rows, billing_csv, total_estimate)
     return report

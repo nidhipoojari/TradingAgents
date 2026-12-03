@@ -251,6 +251,36 @@ class BudgetGuard(BaseCallbackHandler):
         return (tokens_in * price["input_per_million_usd"] + tokens_out * price["output_per_million_usd"]) / 1e6
 
     # ------------------------------------------------------------------ admission
+    def _limit_reason(self, reservation: float) -> str | None:
+        """Why the next call would pass a limit, or None. Called with ``_lock`` held."""
+        limit_calls, limit_cost = self.budget.max_llm_calls, self.budget.max_cost_usd
+        committed = self.charged_usd + sum(entry[0] for entry in self._in_flight.values())
+        if limit_calls is not None and self.calls_started >= limit_calls:
+            return f"call limit reached: {self.calls_started} of {limit_calls} LLM calls used"
+        if limit_cost is not None and committed + reservation > limit_cost:
+            return (f"cost limit reached: ${committed:.6f} charged or reserved, and the next call's "
+                    f"reservation (${reservation:.6f}) would pass ${limit_cost:.2f}")
+        return None
+
+    def _reserve(self, run_id: Any, reservation: float, price, priced: bool, tokens_in: int) -> str | None:
+        """Count and reserve the call, or mark the budget exhausted; returns the trip reason, if any."""
+        from tradingagents.service import _CancelSignal
+
+        with self._lock:
+            if self.exhausted:
+                self.refused += 1
+                raise _CancelSignal("before a model call")      # the reason is in the stop's message
+            tripped = self._limit_reason(reservation)
+            if tripped:
+                self.exhausted = tripped
+                self.refused += 1
+                return tripped
+            self.calls_started += 1
+            if not priced:
+                self.unpriced_calls += 1
+            self._in_flight[str(run_id)] = (reservation, price, priced, tokens_in)
+            return None
+
     def _admit(self, run_id: Any, serialized, metadata, text_chars: int) -> None:
         from tradingagents.e3_tracing import _model_name
         from tradingagents.service import _CancelSignal
@@ -260,27 +290,7 @@ class BudgetGuard(BaseCallbackHandler):
         price, priced = self._price(_model_name(serialized, metadata))
         tokens_in = math.ceil(text_chars / CHARS_PER_TOKEN)
         reservation = self._cost(price, tokens_in, OUTPUT_RESERVE_TOKENS)
-        tripped = None
-        with self._lock:
-            if self.exhausted:
-                self.refused += 1
-                raise _CancelSignal("before a model call")      # the reason is in the stop's message
-            limit_calls, limit_cost = self.budget.max_llm_calls, self.budget.max_cost_usd
-            committed = self.charged_usd + sum(entry[0] for entry in self._in_flight.values())
-            if limit_calls is not None and self.calls_started >= limit_calls:
-                tripped = f"call limit reached: {self.calls_started} of {limit_calls} LLM calls used"
-            elif limit_cost is not None and committed + reservation > limit_cost:
-                tripped = (f"cost limit reached: ${committed:.6f} charged or reserved, and the next call's "
-                           f"reservation (${reservation:.6f}) would pass ${limit_cost:.2f}")
-            if tripped:
-                self.exhausted = tripped
-                self.refused += 1
-            else:
-                self.calls_started += 1
-                if not priced:
-                    self.unpriced_calls += 1
-                self._in_flight[str(run_id)] = (reservation, price, priced, tokens_in)
-        if tripped:
+        if self._reserve(run_id, reservation, price, priced, tokens_in):
             self.cancel.set()
             if self.on_exhausted is not None:
                 self.on_exhausted(self.snapshot())
@@ -369,25 +379,31 @@ class BudgetGuard(BaseCallbackHandler):
             }
 
 
+def _of_limit(used: str, limit, fmt: str) -> str:
+    return used if limit is None else f"{used} of {fmt.format(limit)}"
+
+
+_ESTIMATE_PARTS = (
+    ("unpriced_usage_estimate_usd", "estimated for unpriced models"),
+    ("unreported_usage_estimate_usd", "estimated for calls that reported no usage"),
+    ("reserved_in_flight_usd", "reserved for calls still running"),
+)
+
+
+def _cost_parts(snapshot: dict) -> list[str]:
+    parts = [f"${snapshot.get('reported_usage_cost_usd', 0):.6f} from reported tokens"]
+    parts += [f"${snapshot[key]:.6f} {label}" for key, label in _ESTIMATE_PARTS if snapshot.get(key)]
+    return parts
+
+
 def describe_snapshot(snapshot: dict | None) -> str:
     """One line for people: the run's use of its limits, with every estimated part labelled."""
     if not snapshot:
         return "Per-run limits: off"
-    calls = f"{snapshot['llm_calls_started']}"
-    if snapshot.get("max_llm_calls") is not None:
-        calls += f" of {snapshot['max_llm_calls']}"
-    total = f"${snapshot['budget_cost_usd']:.6f}"
-    if snapshot.get("max_cost_usd") is not None:
-        total += f" of ${snapshot['max_cost_usd']:.2f}"
-    parts = [f"${snapshot.get('reported_usage_cost_usd', 0):.6f} from reported tokens"]
-    if snapshot.get("unpriced_usage_estimate_usd"):
-        parts.append(f"${snapshot['unpriced_usage_estimate_usd']:.6f} estimated for unpriced models")
-    if snapshot.get("unreported_usage_estimate_usd"):
-        parts.append(f"${snapshot['unreported_usage_estimate_usd']:.6f} estimated for calls that reported no usage")
-    if snapshot.get("reserved_in_flight_usd"):
-        parts.append(f"${snapshot['reserved_in_flight_usd']:.6f} reserved for calls still running")
+    calls = _of_limit(f"{snapshot['llm_calls_started']}", snapshot.get("max_llm_calls"), "{}")
+    total = _of_limit(f"${snapshot['budget_cost_usd']:.6f}", snapshot.get("max_cost_usd"), "${:.2f}")
     line = (f"Per-run limits: {calls} LLM calls; budget accounting {total} "
-            f"(conservative, not a bill: {' + '.join(parts)})")
+            f"(conservative, not a bill: {' + '.join(_cost_parts(snapshot))})")
     extras = [f"{snapshot[k]} {label}" for k, label in (("llm_calls_refused", "refused"),
                                                         ("sdk_retries_observed", "hidden SDK retries"))
               if snapshot.get(k)]

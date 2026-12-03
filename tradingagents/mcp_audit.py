@@ -63,22 +63,27 @@ def _short(value: Any) -> Any:
     return f"<{type(value).__name__}>"
 
 
+def _safe_date(value: Any) -> Any:
+    return value if value is None or (isinstance(value, str) and _DATE.fullmatch(value)) else "<invalid>"
+
+
+def _safe_analysts(value: Any) -> Any:
+    return [_short(a) for a in value[:8]] if isinstance(value, list | tuple) else _short(value)
+
+
+_ARGUMENT_CLEANERS = {
+    "run_id": lambda value: value if run_store.is_valid_run_id(value) else "<invalid>",
+    "trade_date": _safe_date,
+    "analysts": _safe_analysts,
+}
+
+
 def safe_arguments(tool: str, arguments: dict[str, Any], *, validated: bool = True) -> dict[str, Any]:
     """What is kept of a call's arguments. Arguments the tool refused (``validated=False``) keep only their
     type: a refused value is exactly where a pasted secret or arbitrary text would be."""
     if not validated:
         return {name: None if value is None else f"<{type(value).__name__}>" for name, value in arguments.items()}
-    out: dict[str, Any] = {}
-    for name, value in arguments.items():
-        if name == "run_id":
-            out[name] = value if run_store.is_valid_run_id(value) else "<invalid>"
-        elif name == "trade_date":
-            out[name] = value if value is None or (isinstance(value, str) and _DATE.fullmatch(value)) else "<invalid>"
-        elif name == "analysts":
-            out[name] = ([_short(a) for a in value[:8]] if isinstance(value, list | tuple) else _short(value))
-        else:
-            out[name] = _short(value)
-    return out
+    return {name: _ARGUMENT_CLEANERS.get(name, _short)(value) for name, value in arguments.items()}
 
 
 @dataclass

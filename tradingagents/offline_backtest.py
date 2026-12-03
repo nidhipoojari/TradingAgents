@@ -103,22 +103,32 @@ def _forward(closes: list[tuple[str, float]], after: str, horizon: int):
     return later[0], later[horizon]
 
 
+def _benchmark_return(benchmark: list[tuple[str, float]] | None, entry_date: str, exit_date: str) -> float | None:
+    if not benchmark:
+        return None
+    b = dict(benchmark)
+    if entry_date in b and exit_date in b:
+        return b[exit_date] / b[entry_date] - 1
+    return None
+
+
+def _unscored_status(decision: Decision, closes: list[tuple[str, float]] | None) -> str | None:
+    if decision.rating == RATING_REVIEW or decision.rating not in DIRECTION:
+        return "unrated"
+    return None if closes else "no_prices"
+
+
 def score(decision: Decision, closes: list[tuple[str, float]] | None, horizon: int, *,
           benchmark: list[tuple[str, float]] | None = None, hold_band: float = 0.02) -> Score:
-    if decision.rating == RATING_REVIEW or decision.rating not in DIRECTION:
-        return Score(decision, horizon, "unrated")
-    if not closes:
-        return Score(decision, horizon, "no_prices")
+    status = _unscored_status(decision, closes)
+    if status:
+        return Score(decision, horizon, status)
     window = _forward(closes, decision.date, horizon)
     if window is None or window[1] is None:
         return Score(decision, horizon, "pending", entry_date=window[0][0] if window else None)
     (entry_date, entry), (exit_date, exit_) = window
     ret = round(exit_ / entry - 1, 6)          # rounded first: float noise must not decide a hit at the band edge
-    bench = None
-    if benchmark:
-        b = dict(benchmark)
-        if entry_date in b and exit_date in b:
-            bench = b[exit_date] / b[entry_date] - 1
+    bench = _benchmark_return(benchmark, entry_date, exit_date)
     direction = DIRECTION[decision.rating]
     hit = (abs(ret) <= hold_band) if direction == 0 else (ret > 0) == (direction > 0)
     return Score(decision, horizon, "scored", entry_date, exit_date, ret,
@@ -149,24 +159,39 @@ def consistency(decisions: list[Decision]) -> dict:
             "mean_agreement": round(statistics.mean(c["agreement"] for c in per_cell.values()), 3) if per_cell else None}
 
 
+def _mean_or_none(values: list[float], digits: int) -> float | None:
+    return round(statistics.mean(values), digits) if values else None
+
+
+def _mean_by_rating(done: list[Score]) -> dict[str, float]:
+    by_rating: dict[str, list[float]] = defaultdict(list)
+    for s in done:
+        by_rating[s.decision.rating].append(s.forward_return)
+    return {r: round(statistics.mean(v), 6) for r, v in sorted(by_rating.items())}
+
+
+def _hit_rate(done: list[Score]) -> float | None:
+    return round(sum(s.hit for s in done) / len(done), 3) if done else None
+
+
+def _horizon_accuracy(scores: list[Score]) -> dict:
+    done = [s for s in scores if s.status == "scored"]
+    return {
+        "scored": len(done),
+        "not_scored": dict(Counter(s.status for s in scores if s.status != "scored")),
+        "hit_rate": _hit_rate(done),
+        "mean_signed_return": _mean_or_none([s.signed_return for s in done], 6),
+        "mean_return_by_rating": _mean_by_rating(done),
+        "mean_alpha": _mean_or_none([s.alpha for s in done if s.alpha is not None], 6),
+    }
+
+
 def evaluate(decisions: list[Decision], prices: dict[str, list[tuple[str, float]]], horizons=(1, 5, 10), *,
              benchmark: list[tuple[str, float]] | None = None, hold_band: float = 0.02) -> Report:
     report = Report(list(horizons), len(decisions), consistency=consistency(decisions))
     for h in horizons:
         scores = [score(d, prices.get(d.ticker), h, benchmark=benchmark, hold_band=hold_band) for d in decisions]
-        done = [s for s in scores if s.status == "scored"]
-        by_rating: dict[str, list[float]] = defaultdict(list)
-        for s in done:
-            by_rating[s.decision.rating].append(s.forward_return)
-        report.accuracy[str(h)] = {
-            "scored": len(done),
-            "not_scored": dict(Counter(s.status for s in scores if s.status != "scored")),
-            "hit_rate": round(sum(s.hit for s in done) / len(done), 3) if done else None,
-            "mean_signed_return": round(statistics.mean(s.signed_return for s in done), 6) if done else None,
-            "mean_return_by_rating": {r: round(statistics.mean(v), 6) for r, v in sorted(by_rating.items())},
-            "mean_alpha": (round(statistics.mean(s.alpha for s in done if s.alpha is not None), 6)
-                           if any(s.alpha is not None for s in done) else None),
-        }
+        report.accuracy[str(h)] = _horizon_accuracy(scores)
         report.scores.extend({**asdict(s), "decision": asdict(s.decision)} for s in scores)
     return report
 

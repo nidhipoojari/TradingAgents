@@ -33,6 +33,7 @@ import copy
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -219,51 +220,76 @@ _SECRET_PATTERNS = (r"AIza[0-9A-Za-z_\-]{30,}", r"\b(?:sk|pk)-lf-[0-9A-Za-z\-]{8
                     r"(?i)\b(?:api[_-]?key|key|token|secret)=[^\s&'\"]{8,}")
 
 
-def error_category(error: BaseException) -> str:
-    """A short, stable label for why a run stopped, for people and for MCP clients."""
-    from tradingagents.e3_tracing import error_code
+_WORKER_FAILURE_NAMES = ("WorkerUnresponsive", "WorkerStartupError")
+_WORKER_FAILURE_TEXT = ("worker exited unexpectedly", "worker sent no heartbeat")
 
-    if isinstance(error, AnalysisBudgetExceeded):
-        return "budget_exceeded"
-    if isinstance(error, AnalysisDeadlineExceeded):
-        return "timeout"
-    if isinstance(error, AnalysisCancelled):
-        return "cancelled"
-    if isinstance(error, AnalysisBusyError):
-        return "busy"
-    name = type(error).__name__
-    if (name in ("WorkerUnresponsive", "WorkerStartupError") or "worker exited unexpectedly" in str(error)
-            or "worker sent no heartbeat" in str(error)):
-        return "worker_failure"
-    import re
 
+def _run_category(error: BaseException) -> str | None:
+    """The category of a stop this program decided itself (limits, cancel, busy, worker, routing set-up)."""
     from tradingagents.e1_routing import FallbackConfigError
-    from tradingagents.llm_clients.provider_errors import classify
 
+    for kind, label in ((AnalysisBudgetExceeded, "budget_exceeded"), (AnalysisDeadlineExceeded, "timeout"),
+                        (AnalysisCancelled, "cancelled"), (AnalysisBusyError, "busy")):
+        if isinstance(error, kind):
+            return label
+    if type(error).__name__ in _WORKER_FAILURE_NAMES or any(t in str(error) for t in _WORKER_FAILURE_TEXT):
+        return "worker_failure"
     if isinstance(error, FallbackConfigError):
         return "configuration"
+    return None
+
+
+# Whole numbers only: a run ID's hex digits must never read as a status code.
+def _is_rate_limited(error, code, text, name) -> bool:
+    return code == 429 or bool(re.search(r"\b429\b|RESOURCE_EXHAUSTED", text)) or "RateLimit" in name
+
+
+def _is_unavailable(error, code, text, name) -> bool:
+    return code in (500, 502, 503) or bool(re.search(r"\b50[023]\b|\bUNAVAILABLE\b", text))
+
+
+def _is_timeout(error, code, text, name) -> bool:
+    return (code in (408, 504) or isinstance(error, TimeoutError) or "Timeout" in name
+            or "DEADLINE_EXCEEDED" in text)
+
+
+def _is_model_not_found(error, code, text, name) -> bool:
+    return code == 404 or bool(re.search(r"\bNOT_FOUND\b|model.{0,40}not (be )?found|is not found for API version",
+                                         text, re.IGNORECASE))
+
+
+def _is_auth(error, code, text, name) -> bool:
+    return code in (401, 403) or bool(re.search(r"\b(UNAUTHENTICATED|PERMISSION_DENIED)\b|API key not valid", text))
+
+
+_PROVIDER_CATEGORIES = (("rate_limited", _is_rate_limited), ("provider_unavailable", _is_unavailable),
+                        ("timeout", _is_timeout), ("model_not_found", _is_model_not_found), ("auth", _is_auth))
+
+
+def _provider_category(error: BaseException) -> str:
+    """The category of a provider or data failure, from its status code, text and type."""
+    from tradingagents.e3_tracing import error_code
+    from tradingagents.llm_clients.provider_errors import classify
+
     code = error_code(error)
     text = str(error)[:400]
+    name = type(error).__name__
     overload = classify(error)
     if overload is not None and overload.kind == "quota_exhausted":
         return "quota_exhausted"            # a daily/monthly/billing quota: retrying the model will not help
-    # Whole numbers only: a run ID's hex digits must never read as a status code.
-    if code == 429 or re.search(r"\b429\b|RESOURCE_EXHAUSTED", text) or "RateLimit" in name:
-        return "rate_limited"
-    if code in (500, 502, 503) or re.search(r"\b50[023]\b|\bUNAVAILABLE\b", text):
-        return "provider_unavailable"
-    if code in (408, 504) or isinstance(error, TimeoutError) or "Timeout" in name or "DEADLINE_EXCEEDED" in text:
-        return "timeout"
-    if code == 404 or re.search(r"\bNOT_FOUND\b|model.{0,40}not (be )?found|is not found for API version", text,
-                                re.IGNORECASE):
-        return "model_not_found"
-    if code in (401, 403) or re.search(r"\b(UNAUTHENTICATED|PERMISSION_DENIED)\b|API key not valid", text):
-        return "auth"
+    for label, matches in _PROVIDER_CATEGORIES:
+        if matches(error, code, text, name):
+            return label
     if isinstance(error, ValueError):
         return "invalid_request"
     if code is not None and 400 <= code < 500:
         return "provider_rejected"
     return "error"
+
+
+def error_category(error: BaseException) -> str:
+    """A short, stable label for why a run stopped, for people and for MCP clients."""
+    return _run_category(error) or _provider_category(error)
 
 
 def failure_hint(error: BaseException) -> str | None:
@@ -416,6 +442,29 @@ class _observe_sdk_retries:
         return False
 
 
+_BREAKER_OFF = ("0", "off", "none", "false", "no")
+
+
+def _breaker_seconds_from_env() -> float | None:
+    raw = (os.environ.get(BREAKER_ENV) or "").strip().lower()
+    if raw in _BREAKER_OFF:
+        return None
+    try:
+        return float(raw) if raw else BOUNDED_BREAKER_SECONDS
+    except ValueError:
+        raise ValueError(f"{BREAKER_ENV}={raw!r} is not a number of seconds; use a number, or off") from None
+
+
+def _apply_bounded_defaults(config: dict) -> None:
+    """Bounded interfaces (dashboard, MCP): fewer backup retries, a call timeout and the E1 breaker."""
+    if config.get("llm_backup_max_retries") is None and config.get("llm_backup_retries") is None:
+        config["llm_backup_retries"] = BOUNDED_BACKUP_RETRIES
+    if config.get("llm_timeout") is None:
+        config["llm_timeout"] = BOUNDED_TIMEOUT_SECONDS
+    if "e1_breaker_seconds" not in config:
+        config["e1_breaker_seconds"] = _breaker_seconds_from_env()
+
+
 def config_for_source(source: str, base: Mapping[str, Any] | None = None) -> dict:
     """The run config for an interface: the configured defaults, with MCP runs on a log of their own.
 
@@ -425,19 +474,7 @@ def config_for_source(source: str, base: Mapping[str, Any] | None = None) -> dic
     _check_source(source)
     config = copy.deepcopy(dict(base if base is not None else DEFAULT_CONFIG))
     if source in BOUNDED_SOURCES:
-        if config.get("llm_backup_max_retries") is None and config.get("llm_backup_retries") is None:
-            config["llm_backup_retries"] = BOUNDED_BACKUP_RETRIES
-        if config.get("llm_timeout") is None:
-            config["llm_timeout"] = BOUNDED_TIMEOUT_SECONDS
-        if "e1_breaker_seconds" not in config:
-            raw = (os.environ.get(BREAKER_ENV) or "").strip().lower()
-            if raw in ("0", "off", "none", "false", "no"):
-                config["e1_breaker_seconds"] = None
-            else:
-                try:
-                    config["e1_breaker_seconds"] = float(raw) if raw else BOUNDED_BREAKER_SECONDS
-                except ValueError:
-                    raise ValueError(f"{BREAKER_ENV}={raw!r} is not a number of seconds; use a number, or off") from None
+        _apply_bounded_defaults(config)
     if source == "mcp":
         main_log = config.get("memory_log_path")
         config["memory_log_path"] = os.environ.get(MCP_MEMORY_LOG_ENV) or (
@@ -701,28 +738,39 @@ def _run_callbacks(run: _Run, extra_callbacks) -> list:
     return [*guards, run.stats, *run.e3.callbacks, *extra_callbacks, run.failed_calls]
 
 
+def _run_config(request, run_id: str, retries) -> dict:
+    config = (copy.deepcopy(dict(request.config)) if request.config is not None
+              else config_for_source(request.source))
+    if retries is not None:
+        retries.describe_for(config)         # which of this run's providers expose their retries
+    config["e1_breaker_scope"] = run_id      # the run's breakers (quota-only without e1_breaker_seconds)
+    return config
+
+
+def _deadline_guard(deadline, cancel, emit, run_id: str) -> DeadlineGuard | None:
+    if deadline is None:
+        return None
+    return DeadlineGuard(deadline, cancel, on_exhausted=lambda snapshot: emit(
+        AnalysisEvent(run_id, "deadline", state=snapshot)))
+
+
 def _prepare_run(request, on_event, cancel, retries) -> _Run:
     """Validate the request and build the run's config, cancel event and guards (nothing runs yet)."""
     from tradingagents.graph.trading_graph import _validate_trade_date
 
     trade_date = _validate_trade_date(request.trade_date)
     run_id = request.run_id or new_run_id()
-    config = (copy.deepcopy(dict(request.config)) if request.config is not None
-              else config_for_source(request.source))
-    if retries is not None:
-        retries.describe_for(config)         # which of this run's providers expose their retries
-    config["e1_breaker_scope"] = run_id      # the run's breakers (quota-only without e1_breaker_seconds)
+    config = _run_config(request, run_id, retries)
     adaptive = _adaptive_routing(config)     # opt-in (e1_adaptive.py); [] when off
     limits = request.budget if request.budget is not None and request.budget.active else None
     deadline = request.deadline
     if (limits is not None or deadline is not None) and cancel is None:
         cancel = threading.Event()          # a limit or deadline stops the run through the cancel path
     emit = on_event or (lambda event: None)
-    deadline_guard = (DeadlineGuard(deadline, cancel, on_exhausted=lambda snapshot: emit(
-        AnalysisEvent(run_id, "deadline", state=snapshot))) if deadline is not None else None)
     return _Run(request=request, run_id=run_id, config=config, trade_date=trade_date, emit=emit,
                 cancel=cancel, guard=CancellationGuard(cancel) if cancel is not None else None,
-                deadline_guard=deadline_guard, limits=limits, retries=retries, adaptive=adaptive)
+                deadline_guard=_deadline_guard(deadline, cancel, emit, run_id), limits=limits, retries=retries,
+                adaptive=adaptive)
 
 
 def _mark_run_start(run: _Run) -> None:
@@ -932,6 +980,55 @@ def _release_breakers(config) -> dict | None:
     return stats if config.get("e1_breaker_seconds") or stats["trips"] else None
 
 
+def _failure_counts(exc, *, error, request, run_id, config, stats, failed_calls, started, fallback_log,
+                    fallback_mark, retries, status) -> dict:
+    """The counts, models and routing of a failed run, as reported before it failed."""
+    counted = stats.get_stats()
+    usage = {
+        **counted,
+        "llm_provider": config.get("llm_provider"),
+        "quick_think_llm": config.get("quick_think_llm"),
+        "deep_think_llm": config.get("deep_think_llm"),
+        "elapsed_seconds": round(time.monotonic() - started, 1),
+    }
+    usage["tokens_total"] = usage["tokens_in"] + usage["tokens_out"]
+    usage.update(
+        run_id=run_id, source=request.source, status=status, error=error,
+        llm_calls_failed=failed_calls, llm_calls_succeeded=max(counted.get("llm_calls", 0) - failed_calls, 0),
+        tokens_note="tokens reported by the calls that completed; calls that failed reported none",
+        e1_fallback_events=_new_lines(fallback_log, fallback_mark),
+        error_category=error_category(exc),
+        e1_breaker=_release_breakers(config),
+        sdk_retries_observed=retries.report() if retries is not None else None,
+        sdk_retries_observability=retries.observability if retries is not None else "not measured",
+    )
+    return usage
+
+
+def _add_e2_usage(usage: dict, config, e2_before, e2_rows_before) -> None:
+    usage["e2_cache"] = _e2_delta(e2_before, e2_cache.stats_snapshot())
+    rows_after = e2_cache.row_count(config.get("data_cache_dir"))
+    if e2_rows_before is not None and rows_after is not None:
+        usage["e2_cache"]["saved_entries"] = rows_after - e2_rows_before
+
+
+def _add_e3_usage(usage: dict, e3) -> None:
+    """E3's saved summary path, its cost (never a partial sum given as the estimate) and per-agent figures."""
+    summary = None
+    if e3.saved_path is not None:
+        usage["e3_summary_path"] = str(e3.saved_path)
+        try:
+            summary = json.loads(Path(e3.saved_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            summary = None
+    cost = e3_cost(summary)
+    usage["e3_cost"] = {"estimated_cost_usd": cost["estimated_cost_usd"], "basis": cost["basis"],
+                        "partial_cost_usd": cost["partial_cost_usd"], "note": cost["note"]}
+    if summary:
+        for key in ("langfuse_flush", "langfuse_flush_seconds", "per_agent", "timing"):
+            usage[key] = summary.get(key)
+
+
 def _record_failure(exc, *, error, request, run_id, config, stats, failed_calls, started, e2_on, e2_before,
                     e2_rows_before, fallback_log, fallback_mark, budget_guard, e3, retries=None,
                     status="failed", deadline=None, started_at=None) -> None:
@@ -941,49 +1038,16 @@ def _record_failure(exc, *, error, request, run_id, config, stats, failed_calls,
     that reported no usage. Never raises: recording must not hide the original error.
     """
     try:
-        counted = stats.get_stats()
-        usage = {
-            **counted,
-            "llm_provider": config.get("llm_provider"),
-            "quick_think_llm": config.get("quick_think_llm"),
-            "deep_think_llm": config.get("deep_think_llm"),
-            "elapsed_seconds": round(time.monotonic() - started, 1),
-        }
-        usage["tokens_total"] = usage["tokens_in"] + usage["tokens_out"]
-        usage.update(
-            run_id=run_id, source=request.source, status=status, error=error,
-            llm_calls_failed=failed_calls, llm_calls_succeeded=max(counted.get("llm_calls", 0) - failed_calls, 0),
-            tokens_note="tokens reported by the calls that completed; calls that failed reported none",
-            e1_fallback_events=_new_lines(fallback_log, fallback_mark),
-            error_category=error_category(exc),
-            e1_breaker=_release_breakers(config),
-            sdk_retries_observed=retries.report() if retries is not None else None,
-            sdk_retries_observability=retries.observability if retries is not None else "not measured",
-        )
+        usage = _failure_counts(exc, error=error, request=request, run_id=run_id, config=config, stats=stats,
+                                failed_calls=failed_calls, started=started, fallback_log=fallback_log,
+                                fallback_mark=fallback_mark, retries=retries, status=status)
         if e2_on:
-            usage["e2_cache"] = _e2_delta(e2_before, e2_cache.stats_snapshot())
-            rows_after = e2_cache.row_count(config.get("data_cache_dir"))
-            if e2_rows_before is not None and rows_after is not None:
-                usage["e2_cache"]["saved_entries"] = rows_after - e2_rows_before
+            _add_e2_usage(usage, config, e2_before, e2_rows_before)
         if budget_guard is not None:
             usage["run_budget"] = budget_guard.snapshot()
         if deadline is not None:
             usage["run_deadline"] = deadline
-        summary = None
-        if e3.saved_path is not None:
-            usage["e3_summary_path"] = str(e3.saved_path)
-            try:
-                summary = json.loads(Path(e3.saved_path).read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                summary = None
-        cost = e3_cost(summary)
-        usage["e3_cost"] = {"estimated_cost_usd": cost["estimated_cost_usd"], "basis": cost["basis"],
-                            "partial_cost_usd": cost["partial_cost_usd"], "note": cost["note"]}
-        if summary:
-            usage["langfuse_flush"] = summary.get("langfuse_flush")
-            usage["langfuse_flush_seconds"] = summary.get("langfuse_flush_seconds")
-            usage["per_agent"] = summary.get("per_agent")
-            usage["timing"] = summary.get("timing")
+        _add_e3_usage(usage, e3)
         results_dir = run_directory(config, request.ticker, request.trade_date)
         results_dir.mkdir(parents=True, exist_ok=True)
         usage_path = results_dir / "token_usage.json"

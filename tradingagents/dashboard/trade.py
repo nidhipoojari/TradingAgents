@@ -101,34 +101,47 @@ def record_proposal(panel: TradePanel, result, proposals: ProposalStore) -> tupl
     return proposals.record(record)
 
 
+def _panel_block(panel: TradePanel) -> str | None:
+    """Why this panel can take no order at all, or None."""
+    if not panel.proposal.allowed:
+        return panel.proposal.reason
+    if panel.already_submitted is not None:
+        return "This analysis run already placed its order; run a new analysis to trade again."
+    if panel.account.trading_blocked:
+        return "The paper account is blocked from trading."
+    return None
+
+
+def _market_open(panel: TradePanel) -> bool | None:
+    return panel.clock.is_open if panel.clock is not None else None
+
+
+def _preview_notional(panel: TradePanel, qty, order_type, limit_price) -> float | None:
+    whole = op.whole_shares(qty)
+    try:
+        worst = op.worst_case_price(panel.proposal.side, op.OrderType(order_type), panel.price, limit_price)
+    except ValueError:
+        worst = None
+    return round(whole * worst, 2) if (whole and worst) else None
+
+
 def evaluate(panel: TradePanel, qty, confirmed: bool, stale_acknowledged: bool = False, *,
              order_type: op.OrderType | str = op.OrderType.LIMIT, limit_price: float | None = None,
              identity: auth.Identity | None = None) -> Evaluation:
     """What stands between the person's entries and a submittable order."""
-    if not panel.proposal.allowed:
-        return Evaluation([panel.proposal.reason], None, False)
-    if panel.already_submitted is not None:
-        return Evaluation(["This analysis run already placed its order; run a new analysis to trade again."],
-                          None, False)
-    if panel.account.trading_blocked:
-        return Evaluation(["The paper account is blocked from trading."], None, False)
-    market_open = panel.clock.is_open if panel.clock is not None else None
+    block = _panel_block(panel)
+    if block is not None:
+        return Evaluation([block], None, False)
     problems = op.check_order(panel.proposal, qty, panel.price, buying_power=panel.account.buying_power,
                               held_long_qty=panel.held_long_qty, limits=panel.limits, order_type=order_type,
-                              limit_price=limit_price, market_open=market_open)
+                              limit_price=limit_price, market_open=_market_open(panel))
     if panel.stale and not stale_acknowledged:
         problems.append(f"The analysis is for {panel.trade_date}, not today; tick the box to act on it anyway.")
     if identity is not None or auth.auth_required():
         problems += auth.verify_identity(identity)
     if confirmed is not True:
         problems.append("Tick the approval box for this exact order.")
-    whole = op.whole_shares(qty)
-    try:
-        worst = op.worst_case_price(panel.proposal.side, op.OrderType(order_type), panel.price, limit_price)
-    except ValueError:
-        worst = None
-    notional = round(whole * worst, 2) if (whole and worst) else None
-    return Evaluation(problems, notional, not problems)
+    return Evaluation(problems, _preview_notional(panel, qty, order_type, limit_price), not problems)
 
 
 def _fields(panel: TradePanel, result, qty, limit_price, identity) -> dict:
@@ -159,6 +172,86 @@ def record_failure(decisions: DecisionLog | None, category: str, panel: TradePan
                           **_fields(panel, result, qty, limit_price, identity))
 
 
+@dataclass(frozen=True)
+class _Attempt:
+    """One submission attempt: what a recorded failure names."""
+    panel: TradePanel
+    result: object
+    decisions: DecisionLog | None
+    qty: object
+    limit_price: float | None
+    identity: auth.Identity | None
+
+    def failed(self, category: str, problems, decision_id: str = "") -> None:
+        record_failure(self.decisions, category, self.panel, self.result, qty=self.qty,
+                       limit_price=self.limit_price, identity=self.identity, problems=problems,
+                       approval_decision_id=decision_id or None)
+
+
+def _ensure_open_and_recorded(attempt: _Attempt, proposals: ProposalStore | None) -> None:
+    """Refuse a rejected proposal; record the proposal first when a store is given."""
+    decisions, panel = attempt.decisions, attempt.panel
+    if decisions is not None and decisions.rejection(panel.client_order_id) is not None:
+        attempt.failed("proposal_rejected", [REJECTED_MESSAGE])
+        raise op.OrderRejected([REJECTED_MESSAGE])
+    if proposals is None:
+        return
+    try:
+        record_proposal(panel, attempt.result, proposals)
+    except (OSError, ValueError) as exc:
+        problem = f"The trade proposal could not be recorded ({type(exc).__name__}); nothing was approved or sent."
+        attempt.failed("record_failed", [problem])
+        raise op.OrderRejected([problem]) from None
+
+
+def _approve_order(attempt: _Attempt, *, confirmed: bool, approved_by: str | None, order_type,
+                   stale_acknowledged: bool, today: str | None) -> op.ApprovedOrder:
+    """op.approve() with the panel's numbers; a refusal is recorded as invalid_order or missing_approval."""
+    panel, qty, limit_price = attempt.panel, attempt.qty, attempt.limit_price
+    market_open = _market_open(panel)
+    try:
+        return op.approve(
+            panel.proposal, qty, panel.price, run_id=panel.run_id,
+            buying_power=panel.account.buying_power, held_long_qty=panel.held_long_qty,
+            limits=panel.limits, confirmed=confirmed, identity=attempt.identity, approved_by=approved_by,
+            order_type=order_type, limit_price=limit_price, market_open=market_open,
+            trade_date=panel.trade_date, today=today or date.today().isoformat(),
+            stale_acknowledged=stale_acknowledged,
+            decision_id=new_decision_id() if attempt.decisions is not None else "",
+        )
+    except op.OrderRejected as exc:
+        # The order's own parameters, checked alone: any problem there is an invalid order; otherwise what
+        # was missing is the approval (tick, stale-date acknowledgement, sign-in or a recent password).
+        invalid = op.check_order(panel.proposal, qty, panel.price, buying_power=panel.account.buying_power,
+                                 held_long_qty=panel.held_long_qty, limits=panel.limits, order_type=order_type,
+                                 limit_price=limit_price, market_open=market_open)
+        attempt.failed("invalid_order" if invalid else "missing_approval", exc.problems)
+        raise
+
+
+def _send_to_broker(attempt: _Attempt, broker: AlpacaPaperBroker, order: op.ApprovedOrder,
+                    analysis_timing: dict | None) -> OrderReceipt:
+    """broker.submit(), recording each kind of failure under its category."""
+    decisions, identity = attempt.decisions, attempt.identity
+    on_approved = (lambda approved: decisions.approve(approved, identity=identity)) if decisions is not None else None
+    try:
+        return broker.submit(order, attempt.panel.limits, source=attempt.result.source, on_approved=on_approved,
+                             analysis_timing=analysis_timing)
+    except ApprovalNotRecorded as exc:
+        attempt.failed("record_failed", [str(exc)])
+        raise
+    except SubmissionFailed as exc:
+        # the approval was recorded before Alpaca refused the order
+        attempt.failed("alpaca_api_error", [str(exc)], decision_id=order.decision_id)
+        raise
+    except op.OrderRejected as exc:
+        attempt.failed("broker_validation", exc.problems)
+        raise
+    except BrokerError as exc:
+        attempt.failed("broker_validation", [str(exc)])
+        raise
+
+
 def submit(panel: TradePanel, result, broker: AlpacaPaperBroker, qty, *, confirmed: bool,
            identity: auth.Identity | None = None, approved_by: str | None = None,
            order_type: op.OrderType | str = op.OrderType.LIMIT, limit_price: float | None = None,
@@ -174,61 +267,13 @@ def submit(panel: TradePanel, result, broker: AlpacaPaperBroker, qty, *, confirm
     With ``proposals``, the proposal must be on record first: if it cannot be written, nothing is approved.
     ``analysis_timing`` (trade_timing.analysis_window) is recorded with the order's own timestamps on its
     ``submitted`` ledger line; it is measurement only and changes no check."""
-    decision_id = ""
-
-    def failed(category, problems):
-        record_failure(decisions, category, panel, result, qty=qty, limit_price=limit_price, identity=identity,
-                       problems=problems, approval_decision_id=decision_id or None)
-
-    if decisions is not None and decisions.rejection(panel.client_order_id) is not None:
-        failed("proposal_rejected", [REJECTED_MESSAGE])
-        raise op.OrderRejected([REJECTED_MESSAGE])
-    if proposals is not None:
-        try:
-            record_proposal(panel, result, proposals)
-        except (OSError, ValueError) as exc:
-            problem = f"The trade proposal could not be recorded ({type(exc).__name__}); nothing was approved or sent."
-            failed("record_failed", [problem])
-            raise op.OrderRejected([problem]) from None
-    market_open = panel.clock.is_open if panel.clock is not None else None
-    try:
-        order = op.approve(
-            panel.proposal, qty, panel.price, run_id=panel.run_id,
-            buying_power=panel.account.buying_power, held_long_qty=panel.held_long_qty,
-            limits=panel.limits, confirmed=confirmed, identity=identity, approved_by=approved_by,
-            order_type=order_type, limit_price=limit_price, market_open=market_open,
-            trade_date=panel.trade_date, today=today or date.today().isoformat(),
-            stale_acknowledged=stale_acknowledged,
-            decision_id=new_decision_id() if decisions is not None else "",
-        )
-    except op.OrderRejected as exc:
-        # The order's own parameters, checked alone: any problem there is an invalid order; otherwise what
-        # was missing is the approval (tick, stale-date acknowledgement, sign-in or a recent password).
-        invalid = op.check_order(panel.proposal, qty, panel.price, buying_power=panel.account.buying_power,
-                                 held_long_qty=panel.held_long_qty, limits=panel.limits, order_type=order_type,
-                                 limit_price=limit_price, market_open=market_open)
-        failed("invalid_order" if invalid else "missing_approval", exc.problems)
-        raise
+    attempt = _Attempt(panel, result, decisions, qty, limit_price, identity)
+    _ensure_open_and_recorded(attempt, proposals)
+    order = _approve_order(attempt, confirmed=confirmed, approved_by=approved_by, order_type=order_type,
+                           stale_acknowledged=stale_acknowledged, today=today)
     # The broker re-checks everything with fresh numbers, the market clock and the configured cap.
     # Limit orders only: a market order is refused at every layer.
-    on_approved = (lambda approved: decisions.approve(approved, identity=identity)) if decisions is not None else None
-    try:
-        receipt = broker.submit(order, panel.limits, source=result.source, on_approved=on_approved,
-                                analysis_timing=analysis_timing)
-    except ApprovalNotRecorded as exc:
-        failed("record_failed", [str(exc)])
-        raise
-    except SubmissionFailed as exc:
-        decision_id = order.decision_id     # the approval was recorded before Alpaca refused the order
-        failed("alpaca_api_error", [str(exc)])
-        raise
-    except op.OrderRejected as exc:
-        failed("broker_validation", exc.problems)
-        raise
-    except BrokerError as exc:
-        failed("broker_validation", [str(exc)])
-        raise
-    return receipt
+    return _send_to_broker(attempt, broker, order, analysis_timing)
 
 
 TIMING_LABELS = (

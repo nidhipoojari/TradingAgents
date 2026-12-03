@@ -201,12 +201,22 @@ def build_request(ticker: str, trade_date: str | None = None,
     )
 
 
+_SUMMARY_USAGE_KEYS = ("llm_calls", "tool_calls", "tokens_in", "tokens_out", "tokens_total",
+                       "elapsed_seconds", "e2_cache")
+
+
+def _sections(state: dict, sections: dict[str, str], limit: int, *, skip_empty: bool) -> dict[str, Any]:
+    return {name: _truncate(state.get(key), limit) for name, key in sections.items()
+            if state.get(key) or not skip_empty}
+
+
 def summarize(result: service.AnalysisResult, include_reports: bool = False,
               max_chars: int | None = None) -> dict[str, Any]:
     """The tool's answer: the decision first, sizes bounded for the caller's context window."""
     limit = int(max_chars or _env_float(REPORT_CHARS_ENV, DEFAULT_REPORT_CHARS))
     state = result.final_state
     usage = result.usage
+    e1_events = e1_routing.summarize_events(result.fallback_events)
     answer: dict[str, Any] = {
         "run_id": result.run_id,
         "source": result.source,
@@ -217,19 +227,16 @@ def summarize(result: service.AnalysisResult, include_reports: bool = False,
         "rating": result.rating,
         "needs_review": result.is_review,
         "decision": _truncate(result.decision_text, limit),
-        **{name: _truncate(state.get(key), limit) for name, key in SUMMARY_SECTIONS.items()},
-        "usage": {key: usage.get(key) for key in
-                  ("llm_calls", "tool_calls", "tokens_in", "tokens_out", "tokens_total",
-                   "elapsed_seconds", "e2_cache") if key in usage},
+        **_sections(state, SUMMARY_SECTIONS, limit, skip_empty=False),
+        "usage": {key: usage.get(key) for key in _SUMMARY_USAGE_KEYS if key in usage},
         **({"run_budget": _budget_view(usage["run_budget"])} if usage.get("run_budget") else {}),
-        "model_fallbacks": e1_routing.summarize_events(result.fallback_events)["backup_calls"],
-        "e1_events": e1_routing.summarize_events(result.fallback_events),
+        "model_fallbacks": e1_events["backup_calls"],
+        "e1_events": e1_events,
         **_e3_cost(result),
         "note": "Research output, not financial advice. This tool never places orders.",
     }
     if include_reports:
-        answer["reports"] = {name: _truncate(state.get(key), limit)
-                             for name, key in REPORT_SECTIONS.items() if state.get(key)}
+        answer["reports"] = _sections(state, REPORT_SECTIONS, limit, skip_empty=True)
     return answer
 
 
@@ -260,6 +267,24 @@ _PARTIAL_KEYS = ("llm_calls", "llm_calls_succeeded", "llm_calls_failed", "llm_ca
                  "tokens_out", "tool_calls", "sdk_retries_observed", "elapsed_seconds")
 
 
+def _partial_metrics(record: dict, exc: BaseException) -> dict[str, Any]:
+    """The metrics a stopped run recorded before it stopped (empty when it recorded none)."""
+    partial = {key: record[key] for key in _PARTIAL_KEYS if record.get(key) is not None}
+    if record.get("e1_fallback_events") is not None:
+        events = e1_routing.summarize_events(record["e1_fallback_events"])
+        partial["e1_fallback_switches"] = events["backup_calls"]
+        partial["e1_events"] = events
+    for key in ("e2_cache", "e3_cost"):
+        if record.get(key):
+            partial[key] = record[key]
+    budget = record.get("run_budget") or getattr(exc, "budget", None)
+    if budget:
+        partial["run_budget"] = _budget_view(budget)
+    if partial:
+        partial["note"] = "what the run reported before it stopped; not complete"
+    return partial
+
+
 def failure_details(exc: BaseException, run_id: str | None) -> dict[str, Any]:
     """What a stopped run can tell an MCP client: run ID, a category, a sanitized message, and the partial
     metrics the run recorded before it stopped. No file paths, stack traces or credentials."""
@@ -272,20 +297,8 @@ def failure_details(exc: BaseException, run_id: str | None) -> dict[str, Any]:
     hint = service.failure_hint(exc)
     if hint:
         details["hint"] = hint
-    partial = {key: record[key] for key in _PARTIAL_KEYS if record.get(key) is not None}
-    if record.get("e1_fallback_events") is not None:
-        events = e1_routing.summarize_events(record["e1_fallback_events"])
-        partial["e1_fallback_switches"] = events["backup_calls"]
-        partial["e1_events"] = events
-    if record.get("e2_cache"):
-        partial["e2_cache"] = record["e2_cache"]
-    if record.get("e3_cost"):
-        partial["e3_cost"] = record["e3_cost"]
-    budget = record.get("run_budget") or getattr(exc, "budget", None)
-    if budget:
-        partial["run_budget"] = _budget_view(budget)
+    partial = _partial_metrics(record, exc)
     if partial:
-        partial["note"] = "what the run reported before it stopped; not complete"
         details["partial_metrics"] = partial
     return details
 
@@ -366,15 +379,21 @@ class _Failure(Exception):
 
 def create_server(*, auth=None, timeout: float | None = None, run=None):
     """Build the FastMCP server with its five tools. ``run`` is the service call (tests stub it)."""
-    from typing import Annotated
-
-    import anyio
-    from fastmcp import Context, FastMCP
-    from fastmcp.exceptions import ToolError
-    from pydantic import Field
+    from fastmcp import FastMCP
 
     limit = timeout or _env_float(TIMEOUT_ENV, DEFAULT_TIMEOUT_SECONDS)
     mcp = FastMCP("TradingAgents", instructions=SERVER_INSTRUCTIONS, auth=auth)
+    _register_analyze_tool(mcp, limit, run)
+    _register_read_tools(mcp)
+    return mcp
+
+
+def _register_analyze_tool(mcp, limit: float, run) -> None:
+    from typing import Annotated
+
+    import anyio
+    from fastmcp import Context
+    from pydantic import Field
 
     @mcp.tool(name="analyze_stock", description=TOOL_DESCRIPTION, annotations=READ_ONLY_ANNOTATIONS)
     async def analyze_stock(
@@ -394,7 +413,8 @@ def create_server(*, auth=None, timeout: float | None = None, run=None):
         audit = mcp_audit.Request("analyze_stock", {"ticker": ticker, "trade_date": trade_date,
                                                     "analysts": analysts, "include_reports": include_reports})
         try:
-            answer = await _analyze(ticker, ctx, trade_date, analysts, include_reports, cancel, run_id)
+            answer = await _analyze(ticker, ctx, trade_date, analysts, include_reports, cancel, run_id,
+                                    limit=limit, run=run)
         except _Failure as failure:
             audit.finish(failure.status, failure.category, run_id=run_id if failure.ran else None)
             raise failure.error from None
@@ -407,87 +427,115 @@ def create_server(*, auth=None, timeout: float | None = None, run=None):
         audit.finish("ok", run_id=run_id)
         return answer
 
-    async def _analyze(ticker, ctx, trade_date, analysts, include_reports, cancel, run_id) -> dict:
-        from tradingagents.run_deadline import interactive_deadline
 
+def _progress_reporter(ctx):
+    import anyio
+
+    def progress(done: int, total: int, label: str) -> None:
+        # Called from the worker thread; a lost notification must not stop the run.
         try:
-            deadline = interactive_deadline()   # counts from this call; worker start-up included
-        except ValueError as exc:
-            raise _Failure(ToolError(f"invalid server setting: {exc}"), "error", "invalid_server_setting",
-                           ran=False) from None
+            anyio.from_thread.run(ctx.report_progress, done, total, f"{done}/{total} done; next: {label}")
+        except Exception:  # noqa: BLE001
+            logger.debug("progress notification failed", exc_info=True)
 
-        def progress(done: int, total: int, label: str) -> None:
-            # Called from the worker thread; a lost notification must not stop the run.
-            try:
-                anyio.from_thread.run(ctx.report_progress, done, total, f"{done}/{total} done; next: {label}")
-            except Exception:  # noqa: BLE001
-                logger.debug("progress notification failed", exc_info=True)
+    return progress
 
-        call = partial(analyze_stock_sync, ticker, trade_date, analysts, include_reports,
-                       on_progress=progress, cancel=cancel, run=run, run_id=run_id, deadline=deadline)
-        try:
-            with anyio.fail_after(limit):
-                return await anyio.to_thread.run_sync(call, abandon_on_cancel=True)
-        except TimeoutError:
-            cancel.set()   # the run stops at its next step and frees the server
-            raise _Failure(ToolError(f"analysis timed out after {limit:.0f}s and was stopped [timeout] run "
-                                     f"{run_id}; raise {TIMEOUT_ENV} or analyze fewer analysts"),
-                           "timeout", "timeout") from None
-        except anyio.get_cancelled_exc_class():
-            cancel.set()   # the client went away or cancelled the request
-            raise
-        except ServerSettingError as exc:
-            raise _Failure(ToolError(f"invalid server setting: {service.sanitize_error(str(exc), 400)}"),
-                           "error", "invalid_server_setting", ran=False) from None
-        except InvalidRequestError as exc:
-            raise _Failure(ToolError(f"invalid request: {service.sanitize_error(str(exc), 400)}"),
-                           "error", "invalid_request", ran=False) from None
-        except service.AnalysisBusyError as exc:
-            raise _Failure(ToolError(str(exc)), "error", "busy", ran=False) from None
-        except service.AnalysisCancelled as exc:
-            category = service.error_category(exc)
-            raise _Failure(ToolError(failure_message(exc, run_id, lead="analysis stopped")),
-                           "timeout" if category == "timeout" else "cancelled" if category == "cancelled" else "error",
-                           category) from None
-        except Exception as exc:  # noqa: BLE001 - a provider or data failure, reported briefly
-            # The traceback goes to the server's log (stderr), never to the client.
-            logger.exception("analyze_stock failed (run %s)", run_id)
-            raise _Failure(ToolError(failure_message(exc, run_id)), "error", service.error_category(exc)) from None
 
-    async def read_tool(name: str, function, *args, arguments: dict) -> dict:
-        """Run a read tool off the event loop; its errors become plain tool errors (no paths, no traces).
-        Every call, whatever its outcome, writes one MCP_REQUEST line (mcp_audit)."""
-        from tradingagents import mcp_read_tools as tools
+def _analysis_failure(exc: Exception, run_id: str) -> _Failure:
+    """The _Failure (tool error, audit status and category) for an analysis that raised ``exc``.
+    Called from the ``except`` block, so a logged traceback is the analysis's own."""
+    from fastmcp.exceptions import ToolError
 
-        rid = arguments.get("run_id")
-        audit = mcp_audit.Request(name, arguments, run_id=rid if isinstance(rid, str) else None)
-        try:
-            with anyio.fail_after(READ_TIMEOUT_SECONDS):
-                answer = await anyio.to_thread.run_sync(partial(function, *args), abandon_on_cancel=True)
-        except TimeoutError:
-            audit.finish("timeout", "timeout")
-            raise ToolError(f"{name} timed out after {READ_TIMEOUT_SECONDS:.0f}s reading saved runs") from None
-        except tools.ToolInputError as exc:
-            audit.finish("error", "invalid_request")
-            raise ToolError(f"invalid request: {exc}") from None
-        except tools.ServerSetting as exc:
-            audit.finish("error", "invalid_server_setting")
-            raise ToolError(f"invalid server setting: {service.sanitize_error(str(exc), 400)}") from None
-        except tools.RunNotFound as exc:
-            audit.finish("error", "run_not_found", run_id="")       # not a reference to a stored run
-            raise ToolError(f"run not found: {exc}") from None
-        except tools.ReportUnavailable as exc:
-            audit.finish("error", "report_unavailable")
-            raise ToolError(f"report unavailable: {service.sanitize_error(str(exc), 400)}") from None
-        except anyio.get_cancelled_exc_class():
-            audit.finish("cancelled", "cancelled")
-            raise
-        except Exception:  # noqa: BLE001 - the traceback goes to the server log, never to the client
-            audit.finish("error", "internal_error")
-            logger.exception("%s failed", name)
-            raise ToolError(f"{name} failed while reading saved runs; see the server log") from None
-        audit.finish("ok")
-        return answer
+    if isinstance(exc, ServerSettingError):
+        return _Failure(ToolError(f"invalid server setting: {service.sanitize_error(str(exc), 400)}"),
+                        "error", "invalid_server_setting", ran=False)
+    if isinstance(exc, InvalidRequestError):
+        return _Failure(ToolError(f"invalid request: {service.sanitize_error(str(exc), 400)}"),
+                        "error", "invalid_request", ran=False)
+    if isinstance(exc, service.AnalysisBusyError):
+        return _Failure(ToolError(str(exc)), "error", "busy", ran=False)
+    if isinstance(exc, service.AnalysisCancelled):
+        category = service.error_category(exc)
+        return _Failure(ToolError(failure_message(exc, run_id, lead="analysis stopped")),
+                        category if category in ("timeout", "cancelled") else "error", category)
+    # A provider or data failure, reported briefly. The traceback goes to the server's log (stderr), never
+    # to the client.
+    logger.exception("analyze_stock failed (run %s)", run_id)
+    return _Failure(ToolError(failure_message(exc, run_id)), "error", service.error_category(exc))
+
+
+async def _analyze(ticker, ctx, trade_date, analysts, include_reports, cancel, run_id, *, limit: float,
+                   run) -> dict:
+    import anyio
+    from fastmcp.exceptions import ToolError
+
+    from tradingagents.run_deadline import interactive_deadline
+
+    try:
+        deadline = interactive_deadline()   # counts from this call; worker start-up included
+    except ValueError as exc:
+        raise _Failure(ToolError(f"invalid server setting: {exc}"), "error", "invalid_server_setting",
+                       ran=False) from None
+    call = partial(analyze_stock_sync, ticker, trade_date, analysts, include_reports,
+                   on_progress=_progress_reporter(ctx), cancel=cancel, run=run, run_id=run_id, deadline=deadline)
+    try:
+        with anyio.fail_after(limit):
+            return await anyio.to_thread.run_sync(call, abandon_on_cancel=True)
+    except TimeoutError:
+        cancel.set()   # the run stops at its next step and frees the server
+        raise _Failure(ToolError(f"analysis timed out after {limit:.0f}s and was stopped [timeout] run "
+                                 f"{run_id}; raise {TIMEOUT_ENV} or analyze fewer analysts"),
+                       "timeout", "timeout") from None
+    except anyio.get_cancelled_exc_class():
+        cancel.set()   # the client went away or cancelled the request
+        raise
+    except Exception as exc:  # noqa: BLE001 - mapped to a plain tool error; see _analysis_failure
+        raise _analysis_failure(exc, run_id) from None
+
+
+async def _read_tool(name: str, function, *args, arguments: dict) -> dict:
+    """Run a read tool off the event loop; its errors become plain tool errors (no paths, no traces).
+    Every call, whatever its outcome, writes one MCP_REQUEST line (mcp_audit)."""
+    import anyio
+    from fastmcp.exceptions import ToolError
+
+    from tradingagents import mcp_read_tools as tools
+
+    rid = arguments.get("run_id")
+    audit = mcp_audit.Request(name, arguments, run_id=rid if isinstance(rid, str) else None)
+    try:
+        with anyio.fail_after(READ_TIMEOUT_SECONDS):
+            answer = await anyio.to_thread.run_sync(partial(function, *args), abandon_on_cancel=True)
+    except TimeoutError:
+        audit.finish("timeout", "timeout")
+        raise ToolError(f"{name} timed out after {READ_TIMEOUT_SECONDS:.0f}s reading saved runs") from None
+    except tools.ToolInputError as exc:
+        audit.finish("error", "invalid_request")
+        raise ToolError(f"invalid request: {exc}") from None
+    except tools.ServerSetting as exc:
+        audit.finish("error", "invalid_server_setting")
+        raise ToolError(f"invalid server setting: {service.sanitize_error(str(exc), 400)}") from None
+    except tools.RunNotFound as exc:
+        audit.finish("error", "run_not_found", run_id="")       # not a reference to a stored run
+        raise ToolError(f"run not found: {exc}") from None
+    except tools.ReportUnavailable as exc:
+        audit.finish("error", "report_unavailable")
+        raise ToolError(f"report unavailable: {service.sanitize_error(str(exc), 400)}") from None
+    except anyio.get_cancelled_exc_class():
+        audit.finish("cancelled", "cancelled")
+        raise
+    except Exception:  # noqa: BLE001 - the traceback goes to the server log, never to the client
+        audit.finish("error", "internal_error")
+        logger.exception("%s failed", name)
+        raise ToolError(f"{name} failed while reading saved runs; see the server log") from None
+    audit.finish("ok")
+    return answer
+
+
+def _register_read_tools(mcp) -> None:
+    from typing import Annotated
+
+    from pydantic import Field
 
     from tradingagents import mcp_read_tools
 
@@ -500,31 +548,29 @@ def create_server(*, auth=None, timeout: float | None = None, run=None):
               annotations=read_annotations(READ_TOOLS["get_report"][0]))
     async def get_report(run_id: str, section: str | None = None) -> dict:
         """run_id: from analyze_stock or list_recent_runs. section: one part only, or omit for all."""
-        return await read_tool("get_report", mcp_read_tools.get_report, run_id, section,
-                               arguments={"run_id": run_id, "section": section})
+        return await _read_tool("get_report", mcp_read_tools.get_report, run_id, section,
+                                arguments={"run_id": run_id, "section": section})
 
     @mcp.tool(name="get_run_metrics", description=READ_TOOLS["get_run_metrics"][1],
               annotations=read_annotations(READ_TOOLS["get_run_metrics"][0]))
     async def get_run_metrics(run_id: str) -> dict:
         """run_id: from analyze_stock or list_recent_runs."""
-        return await read_tool("get_run_metrics", mcp_read_tools.get_run_metrics, run_id,
-                               arguments={"run_id": run_id})
+        return await _read_tool("get_run_metrics", mcp_read_tools.get_run_metrics, run_id,
+                                arguments={"run_id": run_id})
 
     @mcp.tool(name="list_recent_runs", description=READ_TOOLS["list_recent_runs"][1],
               annotations=read_annotations(READ_TOOLS["list_recent_runs"][0]))
     async def list_recent_runs(limit: RecentLimit = mcp_read_tools.DEFAULT_RECENT) -> dict:
         """limit: how many runs, 1 to 50 (more is capped at 50)."""
-        return await read_tool("list_recent_runs", mcp_read_tools.list_recent_runs, limit,
-                               arguments={"limit": limit})
+        return await _read_tool("list_recent_runs", mcp_read_tools.list_recent_runs, limit,
+                                arguments={"limit": limit})
 
     @mcp.tool(name="propose_trade", description=READ_TOOLS["propose_trade"][1],
               annotations=read_annotations(READ_TOOLS["propose_trade"][0]))
     async def propose_trade(run_id: str) -> dict:
         """run_id: a completed run, from analyze_stock or list_recent_runs."""
-        return await read_tool("propose_trade", mcp_read_tools.propose_trade, run_id,
-                               arguments={"run_id": run_id})
-
-    return mcp
+        return await _read_tool("propose_trade", mcp_read_tools.propose_trade, run_id,
+                                arguments={"run_id": run_id})
 
 
 MIN_TOKEN_CHARS = 16
@@ -544,14 +590,8 @@ def is_loopback(host: str) -> bool:
         return False
 
 
-def http_exposure_problems(host: str, token: str, *, allow_remote: bool,
-                           tls_cert: str | None, tls_key: str | None) -> list[str]:
-    """Why the HTTP transport must not start with these settings; empty when it may.
-
-    Loopback needs a bearer token. Any other address needs, all together,
-    ``--allow-remote``, a TLS certificate and key (so the token never crosses the
-    network in clear text) and a token of at least MIN_REMOTE_TOKEN_CHARS.
-    """
+def _local_problems(token: str, tls_cert: str | None, tls_key: str | None) -> list[str]:
+    """The token and TLS-file checks every HTTP bind needs."""
     problems = []
     if len(token) < MIN_TOKEN_CHARS:
         problems.append(f"the http transport needs {TOKEN_ENV} set to a secret of at least "
@@ -561,19 +601,37 @@ def http_exposure_problems(host: str, token: str, *, allow_remote: bool,
     for label, path in (("--tls-cert", tls_cert), ("--tls-key", tls_key)):
         if path and not Path(path).is_file():
             problems.append(f"{label} {path} is not a readable file")
-    if is_loopback(host):
-        return problems
+    return problems
+
+
+def _remote_problems(host: str, token: str, *, allow_remote: bool, tls: bool) -> list[str]:
+    """The extra checks for a bind other machines can reach."""
+    problems = []
     if not allow_remote:
         problems.append(f"{host} can be reached from other machines; the server binds to 127.0.0.1 unless "
                         "--allow-remote is given (with --tls-cert and --tls-key). For a local assistant, "
                         "use the stdio transport instead")
-    if not (tls_cert and tls_key):
+    if not tls:
         problems.append(f"serving on {host} needs TLS (--tls-cert and --tls-key); without it the bearer "
                         "token and the analyses cross the network unencrypted")
     if len(token) < MIN_REMOTE_TOKEN_CHARS:
         problems.append(f"serving beyond this machine needs {TOKEN_ENV} of at least "
                         f"{MIN_REMOTE_TOKEN_CHARS} characters")
     return problems
+
+
+def http_exposure_problems(host: str, token: str, *, allow_remote: bool,
+                           tls_cert: str | None, tls_key: str | None) -> list[str]:
+    """Why the HTTP transport must not start with these settings; empty when it may.
+
+    Loopback needs a bearer token. Any other address needs, all together,
+    ``--allow-remote``, a TLS certificate and key (so the token never crosses the
+    network in clear text) and a token of at least MIN_REMOTE_TOKEN_CHARS.
+    """
+    problems = _local_problems(token, tls_cert, tls_key)
+    if is_loopback(host):
+        return problems
+    return problems + _remote_problems(host, token, allow_remote=allow_remote, tls=bool(tls_cert and tls_key))
 
 
 def main(argv: list[str] | None = None) -> None:

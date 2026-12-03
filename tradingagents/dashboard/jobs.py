@@ -60,21 +60,7 @@ class AnalysisJob:
                     "elapsed": self.elapsed}
 
     def _event(self, event: service.AnalysisEvent) -> None:
-        lines = []
-        if event.kind == "checkpoint":
-            lines.append("Resuming the saved run" if event.resuming else "Starting fresh")
-        for message in event.messages:
-            text = _text(getattr(message, "content", None))
-            for call in getattr(message, "tool_calls", None) or []:
-                name = call.get("name") if isinstance(call, dict) else getattr(call, "name", "")
-                lines.append(f"Tool call: {name}")
-            if text:
-                kind = getattr(message, "kind", None) or type(message).__name__.removesuffix("Message")
-                lines.append(f"{kind}: {text[:400]}")
-        if event.kind == "budget":
-            from tradingagents.run_budget import describe_snapshot
-
-            lines.append(describe_snapshot(event.state))
+        lines = _event_lines(event)
         with self._lock:
             if event.kind == "budget":
                 self.budget = dict(event.state or {})
@@ -99,6 +85,35 @@ def _text(content) -> str:
         parts = [c.get("text", "") if isinstance(c, dict) else str(c) for c in content]
         return " ".join(p for p in parts if p).strip()
     return ""
+
+
+def _message_lines(message) -> list[str]:
+    """One line per tool call in ``message``, then its text (if any)."""
+    lines = []
+    text = _text(getattr(message, "content", None))
+    for call in getattr(message, "tool_calls", None) or []:
+        name = call.get("name") if isinstance(call, dict) else getattr(call, "name", "")
+        lines.append(f"Tool call: {name}")
+    if text:
+        kind = getattr(message, "kind", None) or type(message).__name__.removesuffix("Message")
+        lines.append(f"{kind}: {text[:400]}")
+    return lines
+
+
+def _event_lines(event: service.AnalysisEvent) -> list[str]:
+    """The progress-log lines for one analysis event."""
+    lines = []
+    if event.kind == "checkpoint":
+        lines.append("Resuming the saved run" if event.resuming else "Starting fresh")
+    for message in event.messages:
+        lines.extend(_message_lines(message))
+    if event.kind == "budget":
+        from tradingagents.run_budget import describe_snapshot
+
+        lines.append(describe_snapshot(event.state))
+    return lines
+
+
 
 
 def start_job(request: service.AnalysisRequest, *,
