@@ -48,9 +48,11 @@ def policy_for(provider: str | None) -> RetryPolicy:
         return UNKNOWN
     if name == "azure":
         return OPENAI
-    from .openai_client import is_openai_compatible
+    # The light name list, not openai_client: importing that (and langchain_openai, 1.5-3 s) here
+    # would stall the caller at the start of every run whose provider is not OpenAI-family.
+    from .provider_names import in_openai_family
 
-    return OPENAI if is_openai_compatible(name) else UNKNOWN
+    return OPENAI if in_openai_family(name) else UNKNOWN
 
 
 def max_retries_value(provider: str | None, retries: int) -> int | None:

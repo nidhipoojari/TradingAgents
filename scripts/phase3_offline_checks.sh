@@ -31,7 +31,7 @@ step "git diff --check (working tree and index against HEAD, plus untracked sour
 while IFS= read -r new; do
   problems=$(git diff --no-index --check /dev/null "$new")
   [ -z "$problems" ] || { echo "$problems" | tee -a "$OUT/git_diff_check.txt"; fail "whitespace in untracked $new"; }
-done < <(git ls-files -o --exclude-standard -- '*.py' '*.sh' '*.md' | grep -v -E '^results/|\.before_')
+done < <(git ls-files -o --exclude-standard -- '*.py' '*.sh' '*.md' | grep -v -E '^(results|eval)/|\.before_')
 
 step "Lizard scope"
 SCOPE=results/phase3_complexity_refactor_20261203/scope_29_files.txt

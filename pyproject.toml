@@ -63,7 +63,7 @@ bedrock = [
 ]
 
 [project.scripts]
-tradingagents = "cli.main:app"
+tradingagents = "cli.main:main"
 tradingagents-dashboard = "tradingagents.dashboard.launch:main"
 tradingagents-mcp = "tradingagents.mcp_server:main"
 

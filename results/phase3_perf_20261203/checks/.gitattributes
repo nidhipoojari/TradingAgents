@@ -1,0 +1,2 @@
+# Raw live-run output (LLM reports, memory logs, logs) kept byte-for-byte as evidence: exempt from whitespace checks.
+* -whitespace

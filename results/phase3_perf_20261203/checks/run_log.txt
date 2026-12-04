@@ -1,0 +1,46 @@
+
+=== environment
+Python 3.12.16
+ruff 0.17.6
+1.26.1
+2.06
+4b02f3909d11b6e043ecc012873e8aa70b517be7
+changed/untracked paths: 24
+
+=== ruff
+All checks passed!
+
+=== git diff --check (working tree and index against HEAD, plus untracked source files)
+
+=== Lizard scope
+30 files (29 listed + any new Phase 3 production file)
+  added to scope: tradingagents/llm_clients/provider_names.py
+
+=== CLOC (scope)
+github.com/AlDanial/cloc v 2.06  T=0.08 s (399.5 files/s, 113185.7 lines/s)
+-------------------------------------------------------------------------------
+Language                     files          blank        comment           code
+-------------------------------------------------------------------------------
+Python                          30           1484           1125           5891
+-------------------------------------------------------------------------------
+SUM:                            30           1484           1125           5891
+-------------------------------------------------------------------------------
+
+=== Lizard -C 10 -L 60 (warnings only; empty means zero violations)
+==========================================================================================
+Total nloc   Avg.NLOC  AvgCCN  Avg.token   Fun Cnt  Warning cnt   Fun Rt   nloc Rt
+------------------------------------------------------------------------------------------
+      5891       8.6     3.7       86.3      572            0      0.00    0.00
+
+=== Section 4.1 and 4.3 tests (4.3: results/phase3_section4_final/tests/section_4_3_nodeids.txt)
+PASSED tests/test_trade_rejection.py::test_a_rejection_is_recorded_persistently_and_never_reaches_alpaca
+PASSED tests/test_trade_rejection.py::test_an_alpaca_refusal_is_recorded_in_both_logs_without_secrets
+62 passed in 15.88s
+
+=== full pytest suite (the project's own settings; nothing extra deselected or filtered)
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_bedrock_provider.py:74: could not import 'langchain_aws': No module named 'langchain_aws'
+2189 passed, 1 skipped, 1 deselected, 20 warnings, 100 subtests passed in 299.08s (0:04:59)
+pytest warnings: 20 (limit 20, the known unknown-model RuntimeWarnings)
+
+ALL OFFLINE CHECKS PASSED  (results/phase3_perf_20261203/checks)

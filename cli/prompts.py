@@ -13,7 +13,7 @@ from cli.display import console
 from cli.models import AnalystType, AssetType
 from tradingagents.llm_clients.api_key_env import get_api_key_env
 from tradingagents.llm_clients.model_catalog import get_model_options
-from tradingagents.llm_clients.openai_client import OPENAI_COMPATIBLE_PROVIDERS, SIGNED_IN_PROVIDERS
+from tradingagents.llm_clients.provider_names import SIGNED_IN_PROVIDERS, in_openai_family
 
 TICKER_INPUT_EXAMPLES = "SPY, 0700.HK, BTC-USD"
 
@@ -728,7 +728,11 @@ def ensure_api_key(provider: str) -> str | None:
 
     # Key-optional providers (generic OpenAI-compatible / local servers) read the
     # key when present but must never force an interactive prompt.
-    spec = OPENAI_COMPATIBLE_PROVIDERS.get(provider.lower())
+    # The registry (and langchain_openai with it) is loaded only for a provider in that family.
+    spec = None
+    if in_openai_family(provider):
+        from tradingagents.llm_clients.openai_client import OPENAI_COMPATIBLE_PROVIDERS
+        spec = OPENAI_COMPATIBLE_PROVIDERS.get(provider.lower())
     if spec is not None and spec.key_optional:
         return os.environ.get(env_var)
 

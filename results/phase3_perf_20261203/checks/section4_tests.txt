@@ -1,0 +1,411 @@
+..............................................................           [100%]
+==================================== PASSES ====================================
+_____________ test_f1_shows_the_e1_e2_e3_figures_the_run_recorded ______________
+----------------------------- Captured stderr call -----------------------------
+2026-12-03 20:54:43.349 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_f1_shows_the_e1_e2_e3_fig0/e3/NVDA_2026-01-09_20261203-205443-314c4450_e3.json
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:43 | deep tier | main-model skipped (circuit open) -> backup-model
+_____ test_f2_get_run_metrics_matches_the_records_of_a_cold_and_a_warm_run _____
+----------------------------- Captured stderr call -----------------------------
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_f2_get_run_metrics_matche0/e3/NVDA_2026-01-09_20261203-205445-1b2af557_e3.json
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_f2_get_run_metrics_matche0/e3/NVDA_2026-01-09_20261203-205445-842550ed_e3.json
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.memory.settlement:settlement.py:138 Prices for settling NVDA on 2026-01-09 were unavailable: Yahoo Finance request failed: AttributeError
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | deep tier | main-model skipped (circuit open) -> backup-model
+__________________ test_f1_and_f2_reach_service_run_analysis ___________________
+----------------------------- Captured stderr call -----------------------------
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_f1_and_f2_reach_service_r0/e3/NVDA_2026-01-09_20261203-205445-8c4e19d4_e3.json
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_f1_and_f2_reach_service_r0/e3/NVDA_2026-01-09_20261203-205446-6d2fa50c_e3.json
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:45 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | deep tier | main-model skipped (circuit open) -> backup-model
+__________________ test_the_cli_reaches_service_run_analysis ___________________
+----------------------------- Captured stdout call -----------------------------
+
+Analysis Complete!
+
+LLM calls: 20  Tool calls: 3  Tokens: 1,000 in / 200 out (1,200 total)
+Saved to 
+/tmp/pytest-of-sbhat/pytest-139/test_the_cli_reaches_service_r0/results/NVDA/202
+6-01-09/token_usage.json
+
+Analyst wall time: Market 0.19s
+----------------------------- Captured stderr call -----------------------------
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_the_cli_reaches_service_r0/e3/NVDA_2026-01-09_20261203-205446-5a662d73_e3.json
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | deep tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | deep tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+______________ test_mcp_tool_uses_e1_e2_e3_and_its_own_memory_log ______________
+----------------------------- Captured stderr call -----------------------------
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_mcp_tool_uses_e1_e2_e3_an0/e3/NVDA_2026-01-09_20261203-205446-c68d59b1_e3.json
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_mcp_tool_uses_e1_e2_e3_an0/e3/NVDA_2026-01-09_20261203-205446-195b0132_e3.json
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:46 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.memory.settlement:settlement.py:138 Prices for settling NVDA on 2026-01-09 were unavailable: Yahoo Finance request failed: AttributeError
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | deep tier | main-model skipped (circuit open) -> backup-model
+______________ test_dashboard_page_runs_an_analysis_with_e1_e2_e3 ______________
+----------------------------- Captured stderr call -----------------------------
+2026-12-03 20:54:47.255 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_dashboard_page_runs_an_an0/e3/NVDA_2026-01-09_20261203-205447-734354e4_e3.json
+------------------------------ Captured log call -------------------------------
+WARNING  streamlit.runtime.scriptrunner_utils.script_run_context:script_run_context.py:542 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:47 | deep tier | main-model skipped (circuit open) -> backup-model
+______________ test_dashboard_paper_order_needs_a_signed_in_user _______________
+----------------------------- Captured stderr call -----------------------------
+2026-12-03 20:54:48.111 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_dashboard_paper_order_nee0/e3/NVDA_2026-01-09_20261203-205448-092be6f4_e3.json
+------------------------------ Captured log call -------------------------------
+WARNING  streamlit.runtime.scriptrunner_utils.script_run_context:script_run_context.py:542 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:48 | deep tier | main-model skipped (circuit open) -> backup-model
+_____________ test_a_completed_cli_run_record_links_its_e3_summary _____________
+----------------------------- Captured stdout call -----------------------------
+
+Analysis Complete!
+
+LLM calls: 20  Tool calls: 3  Tokens: 0 in / 0 out (0 total)
+Saved to 
+/tmp/pytest-of-sbhat/pytest-139/test_a_completed_cli_run_recor0/results/NVDA/202
+6-01-09/token_usage.json
+
+Analyst wall time: Market 0.17s
+----------------------------- Captured stderr call -----------------------------
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_a_completed_cli_run_recor0/e3/NVDA_2026-01-09_20261203-205449-ccf1ccf2_e3.json
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | deep tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | deep tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+______________ test_a_real_mcp_run_can_be_read_back_after_it_ends ______________
+----------------------------- Captured stderr call -----------------------------
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_a_real_mcp_run_can_be_rea0/e3/NVDA_2026-01-09_20261203-205449-66670d24_e3.json
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | circuit open: main-model overloaded (RuntimeError: rate limited); its calls go to backup-model for 60 s
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | deep tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | quick tier | main-model skipped (circuit open) -> backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:49 | deep tier | main-model skipped (circuit open) -> backup-model
+_______________ test_a_worker_run_matches_the_in_process_service _______________
+----------------------------- Captured stderr call -----------------------------
+Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+Trader: provider does not support with_structured_output (); falling back to free-text generation
+Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_a_worker_run_matches_the_0/e3/NVDA_2026-01-09_20261203-205449-6b418156_e3.json
+______ test_the_mcp_tool_runs_in_a_worker_and_a_timeout_frees_the_server _______
+----------------------------- Captured stderr call -----------------------------
+Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+Trader: provider does not support with_structured_output (); falling back to free-text generation
+Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+
+E3 metrics saved: /tmp/pytest-of-sbhat/pytest-139/test_the_mcp_tool_runs_in_a_wo0/e3/NVDA_2026-01-09_20261203-205452-95fbffd3_e3.json
+[12/03/26 20:54:55] Error calling tool 'analyze_stock'                          
+------------------------------ Captured log call -------------------------------
+ERROR    fastmcp.server.server:server.py:1727 Error calling tool 'analyze_stock'
+________________ test_a_service_run_reaches_a_recorded_decision ________________
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Sentiment Analyst: provider does not support with_structured_output (); falling back to free-text generation
+_______________ test_e1_backup_model_answers_through_the_service _______________
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Sentiment Analyst: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | deep tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | deep tier | main-model failed (RuntimeError: 429 RESOURCE_EXHAUSTED) -> switching to backup-model
+____ test_network_down_on_both_models_fails_cleanly_as_network_unavailable _____
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.agents.structured:structured.py:51 Research Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Trader: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Portfolio Manager: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.agents.structured:structured.py:51 Sentiment Analyst: provider does not support with_structured_output (); falling back to free-text generation
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (ConnectionRefusedError: [Errno 111] Connection refused) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (ConnectionRefusedError: [Errno 111] Connection refused) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | BACKUP backup-model also failed (ConnectionRefusedError: [Errno 111] Connection refused) -> run stops
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | BACKUP backup-model also failed (ConnectionRefusedError: [Errno 111] Connection refused) -> run stops
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | main-model failed (ConnectionRefusedError: [Errno 111] Connection refused) -> switching to backup-model
+WARNING  tradingagents.e1_routing:e1_routing.py:68 E1 fallback: 2026-12-03 20:54:56 | quick tier | BACKUP backup-model also failed (ConnectionRefusedError: [Errno 111] Connection refused) -> run stops
+______________ test_a_bad_ticker_is_refused_with_a_message[NV DA] ______________
+---------------------------- Captured stderr setup -----------------------------
+2026-12-03 20:54:56.539 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+------------------------------ Captured log setup ------------------------------
+WARNING  streamlit.runtime.scriptrunner_utils.script_run_context:script_run_context.py:542 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+____________ test_a_bad_ticker_is_refused_with_a_message[../../etc] ____________
+---------------------------- Captured stderr setup -----------------------------
+2026-12-03 20:54:56.787 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+------------------------------ Captured log setup ------------------------------
+WARNING  streamlit.runtime.scriptrunner_utils.script_run_context:script_run_context.py:542 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+_______________ test_a_bad_ticker_is_refused_with_a_message[$$$] _______________
+---------------------------- Captured stderr setup -----------------------------
+2026-12-03 20:54:57.301 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+------------------------------ Captured log setup ------------------------------
+WARNING  streamlit.runtime.scriptrunner_utils.script_run_context:script_run_context.py:542 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+_______________ test_the_page_renders_without_an_alpaca_account ________________
+----------------------------- Captured stderr call -----------------------------
+2026-12-03 20:54:57.568 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+------------------------------ Captured log call -------------------------------
+WARNING  streamlit.runtime.scriptrunner_utils.script_run_context:script_run_context.py:542 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+_______________ test_bad_arguments_are_still_an_invalid_request ________________
+----------------------------- Captured stderr call -----------------------------
+[12/03/26 20:54:57] Error calling tool 'analyze_stock'                          
+------------------------------ Captured log call -------------------------------
+ERROR    fastmcp.server.server:server.py:1727 Error calling tool 'analyze_stock'
+______________________ test_a_busy_server_refuses_at_once ______________________
+----------------------------- Captured stderr call -----------------------------
+                    Error calling tool 'analyze_stock'                          
+------------------------------ Captured log call -------------------------------
+ERROR    fastmcp.server.server:server.py:1727 Error calling tool 'analyze_stock'
+____ test_analyses_over_the_hourly_limit_are_refused_before_any_model_call _____
+----------------------------- Captured stderr call -----------------------------
+                    Error calling tool 'analyze_stock'                          
+                    Error calling tool 'analyze_stock'                          
+                    Error calling tool 'analyze_stock'                          
+------------------------------ Captured log call -------------------------------
+ERROR    fastmcp.server.server:server.py:1727 Error calling tool 'analyze_stock'
+ERROR    fastmcp.server.server:server.py:1727 Error calling tool 'analyze_stock'
+ERROR    fastmcp.server.server:server.py:1727 Error calling tool 'analyze_stock'
+=========================== short test summary info ============================
+PASSED tests/test_section4_1_integration.py::test_f1_shows_the_e1_e2_e3_figures_the_run_recorded
+PASSED tests/test_section4_1_integration.py::test_f2_get_run_metrics_matches_the_records_of_a_cold_and_a_warm_run
+PASSED tests/test_section4_1_integration.py::test_f1_and_f2_reach_service_run_analysis
+PASSED tests/test_section4_1_integration.py::test_the_cli_reaches_service_run_analysis
+PASSED tests/test_section4_1_integration.py::test_f1_and_f2_use_the_worker_process_by_default
+PASSED tests/test_phase3_integration.py::test_mcp_tool_uses_e1_e2_e3_and_its_own_memory_log
+PASSED tests/test_phase3_integration.py::test_dashboard_page_runs_an_analysis_with_e1_e2_e3
+PASSED tests/test_phase3_integration.py::test_dashboard_paper_order_needs_a_signed_in_user
+PASSED tests/test_phase3_integration.py::test_a_completed_cli_run_record_links_its_e3_summary
+PASSED tests/test_mcp_read_tools.py::test_a_real_mcp_run_can_be_read_back_after_it_ends
+PASSED tests/test_mcp_server.py::test_the_server_lists_five_read_only_tools
+PASSED tests/test_worker.py::test_a_worker_run_matches_the_in_process_service
+PASSED tests/test_worker.py::test_a_cancel_while_the_worker_is_starting_frees_the_slot_at_once
+PASSED tests/test_worker.py::test_the_mcp_tool_runs_in_a_worker_and_a_timeout_frees_the_server
+PASSED tests/test_alpaca_paper.py::test_a_broken_cap_setting_sends_nothing[lots]
+PASSED tests/test_alpaca_paper.py::test_a_broken_cap_setting_sends_nothing[0]
+PASSED tests/test_alpaca_paper.py::test_a_broken_cap_setting_sends_nothing[-1]
+PASSED tests/test_alpaca_paper.py::test_a_broken_cap_setting_sends_nothing[nan]
+PASSED tests/test_alpaca_paper.py::test_a_caller_cannot_raise_the_configured_cap
+PASSED tests/test_alpaca_paper.py::test_configuration_must_be_paper_only[env0-ALPACA_API_KEY]
+PASSED tests/test_alpaca_paper.py::test_configuration_must_be_paper_only[env1-live trading]
+PASSED tests/test_alpaca_paper.py::test_configuration_must_be_paper_only[env2-live trading]
+PASSED tests/test_alpaca_paper.py::test_no_ledger_means_no_order
+PASSED tests/test_alpaca_paper.py::test_the_cap_is_read_at_submission
+PASSED tests/test_analysis_service.py::test_a_bad_request_is_refused_before_any_work[change0-ticker]
+PASSED tests/test_analysis_service.py::test_a_bad_request_is_refused_before_any_work[change1-analysts]
+PASSED tests/test_analysis_service.py::test_a_bad_request_is_refused_before_any_work[change2-analysts]
+PASSED tests/test_analysis_service.py::test_a_bad_request_is_refused_before_any_work[change3-source]
+PASSED tests/test_analysis_service.py::test_a_bad_request_is_refused_before_any_work[change4-asset_type]
+PASSED tests/test_analysis_service.py::test_a_future_date_is_refused
+PASSED tests/test_analysis_service.py::test_a_service_run_reaches_a_recorded_decision
+PASSED tests/test_analysis_service.py::test_e1_backup_model_answers_through_the_service
+PASSED tests/test_analysis_service.py::test_network_down_on_both_models_fails_cleanly_as_network_unavailable
+PASSED tests/test_common_errors.py::test_e3_without_langfuse_says_how_to_install_it
+PASSED tests/test_dashboard_input_errors.py::test_a_bad_ticker_is_refused_with_a_message[NV DA]
+PASSED tests/test_dashboard_input_errors.py::test_a_bad_ticker_is_refused_with_a_message[../../etc]
+PASSED tests/test_dashboard_input_errors.py::test_a_bad_ticker_is_refused_with_a_message[$$$]
+PASSED tests/test_dashboard_logic.py::test_the_page_renders_without_an_alpaca_account
+PASSED tests/test_e1_quota_and_providers.py::test_an_unreachable_provider_is_network_unavailable_with_a_hint[error0]
+PASSED tests/test_e1_quota_and_providers.py::test_an_unreachable_provider_is_network_unavailable_with_a_hint[error1]
+PASSED tests/test_e1_quota_and_providers.py::test_an_unreachable_provider_is_network_unavailable_with_a_hint[error2]
+PASSED tests/test_e1_quota_and_providers.py::test_an_unreachable_provider_is_network_unavailable_with_a_hint[error3]
+PASSED tests/test_e1_quota_and_providers.py::test_network_errors_do_not_hide_more_specific_categories
+PASSED tests/test_e1_quota_and_providers.py::test_non_overloads_are_not_classified_and_get_their_own_category
+PASSED tests/test_e2_cache.py::test_today_and_errors_are_never_cached
+PASSED tests/test_e3_cost_reporting.py::test_tracing_off_is_unavailable
+PASSED tests/test_limit_orders_and_identity.py::test_a_limit_order_is_allowed_while_the_market_is_closed
+PASSED tests/test_limit_orders_and_identity.py::test_a_limit_order_placed_after_hours_waits_for_the_open
+PASSED tests/test_limit_orders_and_identity.py::test_market_orders_are_refused_at_every_layer
+PASSED tests/test_mcp_error_labels.py::test_bad_arguments_are_still_an_invalid_request
+PASSED tests/test_mcp_server.py::test_a_bad_request_is_refused[-None-None-ticker]
+PASSED tests/test_mcp_server.py::test_a_bad_request_is_refused[NV DA-None-None-ticker]
+PASSED tests/test_mcp_server.py::test_a_bad_request_is_refused[../../etc-None-None-ticker]
+PASSED tests/test_mcp_server.py::test_a_bad_request_is_refused[NVDA-2999-01-01-None-future]
+PASSED tests/test_mcp_server.py::test_a_bad_request_is_refused[NVDA-01/09/2026-None-YYYY-MM-DD]
+PASSED tests/test_mcp_server.py::test_a_bad_request_is_refused[NVDA-2026-01-09-analysts5-unknown analyst]
+PASSED tests/test_mcp_server.py::test_a_busy_server_refuses_at_once
+PASSED tests/test_mcp_server.py::test_analyses_over_the_hourly_limit_are_refused_before_any_model_call
+PASSED tests/test_mcp_server.py::test_the_rate_window_frees_a_slot_after_an_hour
+PASSED tests/test_no_data_handling.py::TestRouteToVendorSentinel::test_no_data_from_all_vendors_returns_sentinel
+PASSED tests/test_trade_rejection.py::test_a_rejection_is_recorded_persistently_and_never_reaches_alpaca
+PASSED tests/test_trade_rejection.py::test_an_alpaca_refusal_is_recorded_in_both_logs_without_secrets
+62 passed in 15.88s
