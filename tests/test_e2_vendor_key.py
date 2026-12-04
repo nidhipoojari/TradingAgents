@@ -226,3 +226,50 @@ def test_a_row_saved_after_the_last_recorded_run_blocks_adoption(vendors, tmp_pa
     _state_log(tmp_path / "results", "NVDA", DEFAULT_VENDORS)
     report = e2_cache.adopt_legacy(tmp_path / "cache", tmp_path / "results", only_these_runs=True)
     assert not report["verified"] and "after the last recorded run" in report["reason"]
+
+
+# ------------------------------------------------------------------ Phase 2 feedback: two providers, same request
+@pytest.mark.unit
+def test_a_fallback_answer_is_never_served_to_a_single_vendor_run(tmp_path, monkeypatch):
+    """Chain "yfinance,alpha_vantage" with yfinance throttled: alpha_vantage answers and is cached under the
+    chain. A later yfinance-only run asks for the same request and must get yfinance's own answer."""
+    from tradingagents.dataflows.errors import VendorUnavailableError
+
+    calls = []
+    throttled = {"yfinance": True}
+
+    def yfinance(*a, **k):
+        calls.append("yfinance")
+        if throttled["yfinance"]:
+            raise VendorUnavailableError("yfinance", "429 rate limited")
+        return "yfinance rows"
+
+    def alpha_vantage(*a, **k):
+        calls.append("alpha_vantage")
+        return "alpha_vantage rows"
+
+    monkeypatch.setitem(router.VENDOR_METHODS["get_stock_data"], "yfinance", yfinance)
+    monkeypatch.setitem(router.VENDOR_METHODS["get_stock_data"], "alpha_vantage", alpha_vantage)
+    monkeypatch.setitem(dataflows_config._config, "data_cache_dir", str(tmp_path / "cache"))
+    monkeypatch.setitem(dataflows_config._config, "e2_cache_enabled", True)
+
+    _use(monkeypatch, "yfinance,alpha_vantage")
+    assert router.route_to_vendor("get_stock_data", *PAST) == "alpha_vantage rows"
+    throttled["yfinance"] = False
+    _use(monkeypatch, "yfinance")
+    assert router.route_to_vendor("get_stock_data", *PAST) == "yfinance rows"       # not the cached fallback
+    _use(monkeypatch, "alpha_vantage")
+    assert router.route_to_vendor("get_stock_data", *PAST) == "alpha_vantage rows"  # its own, fresh entry
+    assert calls == ["yfinance", "alpha_vantage", "yfinance", "alpha_vantage"]
+
+
+@pytest.mark.unit
+def test_repeats_to_the_same_vendor_are_hits_and_each_vendor_counts_its_own_miss(vendors, monkeypatch):
+    e2_cache.reset_stats()
+    for vendor in ("yfinance", "alpha_vantage"):
+        _use(monkeypatch, vendor)
+        for _ in range(3):
+            assert router.route_to_vendor("get_stock_data", *PAST) == f"{vendor} rows"
+    stats = e2_cache.stats_snapshot()
+    assert (stats["misses"], stats["hits"]) == (2, 4)
+    assert vendors == ["yfinance", "alpha_vantage"]

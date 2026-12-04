@@ -1,0 +1,6 @@
+Python 3.12.16
+ruff 0.17.6
+1.26.1
+2.06
+31341bc2c7ddc955fc34dfb53972c40bb1e7413f
+changed/untracked paths: 21

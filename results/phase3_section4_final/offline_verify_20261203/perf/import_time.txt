@@ -1,0 +1,4 @@
+phase2_aa763f7  cli.main  import/process seconds x5: 12.81/14.9 7.25/8.9 5.98/7.57 5.35/6.94 5.03/6.59
+phase2_aa763f7  tradingagents.graph.trading_graph  import/process seconds x5: 3.01/4.18 3.17/4.28 3.67/4.8 4.02/5.23 4.0/5.31
+phase3_current  cli.main  import/process seconds x5: 6.94/8.65 6.26/7.85 6.32/7.98 5.18/6.6 5.01/6.66
+phase3_current  tradingagents.graph.trading_graph  import/process seconds x5: 6.48/7.79 3.82/5.0 3.47/4.73 3.0/4.11 3.22/4.35

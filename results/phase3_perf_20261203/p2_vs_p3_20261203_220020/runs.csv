@@ -1,0 +1,11 @@
+plan,run_id,ticker,code,tracing,exit_code,wall_seconds,llm_calls,tool_calls,tokens_in,tokens_out,tokens_total,cli_elapsed_seconds,cost_usd,e2_hits,e2_misses,e2_hit_rate_pct,e3_cost_usd,e3_llm_errors,e3_models,e3_llm_busy_seconds,e3_before_first_llm_seconds,e3_between_llm_seconds,e3_after_last_llm_seconds,rating,e1_fallback_lines,load_1m_before,mem_available_gb_before,idle_wait_seconds,cpu_stall_seconds_during,mem_stall_seconds_during,success
+p2-vs-p3,01_NVDA_p2,NVDA,p2,True,0,54.429,10,3,26063,5097,31160,39.5,0.020561,0,5,0.0,0.020561,0,gemini-3.5-flash-lite,36.36,4.487,1.952,0.047,Hold,0,0.27,5.25,0.0,0.08,0.0,True
+p2-vs-p3,02_NVDA_p3,NVDA,p3,True,0,51.849,15,3,20472,4575,25047,46.2,0.017579,0,5,0.0,,5,"gemini-3.1-flash-lite,gemini-3.5-flash-lite",44.538,1.222,0.932,0.048,Overweight,5,0.22,5.25,0.0,0.047,0.0,True
+p2-vs-p3,03_NVDA_p2,NVDA,p2,True,0,54.939,12,3,24895,4899,29794,47.3,0.019716,4,1,80.0,,2,"gemini-3.1-flash-lite,gemini-3.5-flash-lite",46.5,1.381,0.296,0.039,Hold,2,0.21,5.23,0.0,0.075,0.0,True
+p2-vs-p3,04_NVDA_p3,NVDA,p3,True,0,50.185,10,3,22151,4852,27003,46.9,0.018775,5,0,100.0,0.018775,0,gemini-3.5-flash-lite,46.323,0.981,0.168,0.039,Overweight,0,0.19,5.24,0.0,0.052,0.0,True
+p2-vs-p3,05_NVDA_p2,NVDA,p2,True,0,56.025,10,3,28356,5471,33827,51.4,0.022184,5,0,100.0,0.022184,0,gemini-3.5-flash-lite,50.489,1.199,0.156,0.035,Hold,0,0.15,5.26,0.0,0.049,0.0,True
+p2-vs-p3,06_NVDA_p3,NVDA,p3,True,0,52.932,11,3,20682,4444,25126,49.7,0.017315,5,0,100.0,,1,"gemini-3.1-flash-lite,gemini-3.5-flash-lite",48.985,0.991,0.189,0.041,Hold,1,0.13,5.24,0.0,0.041,0.0,True
+p2-vs-p3,07_AAPL_p2,AAPL,p2,True,0,36.384,10,3,24598,4688,29286,31.8,0.019099,0,5,0.0,0.019099,0,gemini-3.5-flash-lite,30.558,0.99,0.714,0.041,Overweight,0,0.07,5.26,0.0,0.036,0.0,True
+p2-vs-p3,08_AAPL_p3,AAPL,p3,True,0,45.983,10,3,20837,4154,24991,42.5,0.016636,0,5,0.0,0.016636,0,gemini-3.5-flash-lite,41.18,0.965,0.768,0.036,Hold,0,0.28,5.27,0.0,0.039,0.0,True
+p2-vs-p3,09_MSFT_p2,MSFT,p2,True,0,55.152,11,3,25542,4692,30234,50.5,0.019393,0,5,0.0,,1,"gemini-3.1-flash-lite,gemini-3.5-flash-lite",48.443,1.716,0.798,0.041,Hold,1,0.31,5.27,0.0,0.052,0.0,True
+p2-vs-p3,10_MSFT_p3,MSFT,p3,True,0,48.951,12,3,21095,4177,25272,45.7,0.016771,0,5,0.0,,2,"gemini-3.1-flash-lite,gemini-3.5-flash-lite",44.304,1.103,0.688,0.033,Hold,2,0.36,5.26,0.0,0.042,0.0,True

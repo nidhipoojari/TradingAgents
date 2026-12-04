@@ -1,0 +1,118 @@
+{
+  "llm_calls": 8,
+  "tool_calls": 3,
+  "tokens_in": 13554,
+  "tokens_out": 2899,
+  "llm_provider": "google",
+  "quick_think_llm": "gemini-3.5-flash-lite",
+  "deep_think_llm": "gemini-3.5-flash-lite",
+  "elapsed_seconds": 66.2,
+  "tokens_total": 16453,
+  "run_id": "20261203-101712-934352d8",
+  "source": "cli",
+  "status": "failed",
+  "error": "GoogleAPIError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+  "llm_calls_failed": 2,
+  "llm_calls_succeeded": 6,
+  "tokens_note": "tokens reported by the calls that completed; calls that failed reported none",
+  "e1_fallback_events": [
+    "2026-12-03 10:18:21 | quick tier | gemini-3.5-flash-lite failed (GoogleAPIError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand ) -> switching to gemini-3.1-flash-lite",
+    "2026-12-03 10:18:22 | quick tier | BACKUP gemini-3.1-flash-lite also failed (GoogleAPIError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand ) -> run stops"
+  ],
+  "error_category": "provider_unavailable",
+  "e1_breaker": null,
+  "sdk_retries_observed": 0,
+  "sdk_retries_observability": "observed",
+  "e2_cache": {
+    "hits": 0,
+    "misses": 5,
+    "skipped": 0,
+    "hit_rate_pct": 0.0,
+    "saved_entries": 5
+  },
+  "e3_summary_path": "/home/sbhat/Projects/TradingAgents-phase3-feedback/results/phase3_section4_final/raw/live_one_analyst_py314_round1/01_NVDA/e3/NVDA_2026-10-23_20261203-101712-934352d8_e3.json",
+  "e3_cost": {
+    "estimated_cost_usd": 0.011314,
+    "basis": "successful_calls",
+    "partial_cost_usd": null,
+    "note": "estimate covers every successful LLM call; 2 failed call(s) reported no tokens and are not included (a failed call can still be billed)"
+  },
+  "langfuse_flush": "ok",
+  "langfuse_flush_seconds": 0.192,
+  "per_agent": {
+    "Aggressive Analyst": {
+      "llm_calls": 2,
+      "errors": 2,
+      "observed_llm_latency_ms": 2943.47,
+      "input_tokens_reported": 0,
+      "output_tokens_reported": 0,
+      "missing_usage_events": 2,
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Bear Researcher": {
+      "llm_calls": 1,
+      "errors": 0,
+      "observed_llm_latency_ms": 4479.04,
+      "input_tokens_reported": 1872,
+      "output_tokens_reported": 781,
+      "missing_usage_events": 0,
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Bull Researcher": {
+      "llm_calls": 1,
+      "errors": 0,
+      "observed_llm_latency_ms": 14721.27,
+      "input_tokens_reported": 1261,
+      "output_tokens_reported": 604,
+      "missing_usage_events": 0,
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Market Analyst": {
+      "llm_calls": 2,
+      "errors": 0,
+      "observed_llm_latency_ms": 11620.24,
+      "input_tokens_reported": 6949,
+      "output_tokens_reported": 1016,
+      "missing_usage_events": 0,
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Research Manager": {
+      "llm_calls": 1,
+      "errors": 0,
+      "observed_llm_latency_ms": 8782.5,
+      "input_tokens_reported": 1819,
+      "output_tokens_reported": 341,
+      "missing_usage_events": 0,
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Trader": {
+      "llm_calls": 1,
+      "errors": 0,
+      "observed_llm_latency_ms": 20864.05,
+      "input_tokens_reported": 1653,
+      "output_tokens_reported": 157,
+      "missing_usage_events": 0,
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    }
+  },
+  "timing": {
+    "llm_busy_seconds": 63.411,
+    "summed_llm_latency_seconds": 63.411,
+    "before_first_llm_seconds": 3.028,
+    "between_llm_calls_seconds": 1.798,
+    "after_last_llm_seconds": 0.012
+  }
+}

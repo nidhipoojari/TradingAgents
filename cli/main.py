@@ -1,3 +1,4 @@
+import contextlib
 import sys
 from enum import StrEnum
 from typing import Annotated
@@ -11,7 +12,7 @@ from cli.prompts import filter_analysts_for_asset_type, parse_analysts
 from cli.run import run_analysis
 from tradingagents.backtest import iter_grid, run_backtest, summarize
 from tradingagents.default_config import DEFAULT_CONFIG
-from tradingagents.llm_clients.openai_client import SIGNED_IN_PROVIDERS
+from tradingagents.llm_clients.provider_names import SIGNED_IN_PROVIDERS
 from tradingagents.portfolio import load_portfolio
 
 # prompt_toolkit's win32 output module is importable only on Windows (it asserts
@@ -202,5 +203,59 @@ def doctor():
     raise typer.Exit(run_doctor())
 
 
+def _exit_code(code) -> int:
+    """SystemExit's code as a process status: None is 0, an int is itself, anything else is printed and 1."""
+    if code is None or isinstance(code, int):
+        return code or 0
+    print(code, file=sys.stderr)
+    return 1
+
+
+def _flush_open_files() -> None:
+    """Flush every open writable file object, as module teardown would when it releases them.
+
+    Without this, a file still held open (a module global, a cache) would lose its buffered data under
+    os._exit. Concrete io classes, not the io.IOBase ABC: the scan takes ~0.05 s instead of ~0.5 s."""
+    import gc
+    import io
+
+    for obj in gc.get_objects():
+        if isinstance(obj, io.TextIOWrapper | io.BufferedWriter | io.BufferedRandom) and not obj.closed:
+            with contextlib.suppress(Exception):
+                obj.flush()
+
+
+def main() -> None:
+    """Run the CLI, then end the process without Python's module teardown.
+
+    Tearing down the ~2,000 modules a run imports took 1.3-1.5 s after the work was done (measured
+    2026-12-03). Everything a normal exit does that has an effect still happens first, in the same
+    order: non-daemon threads are waited for, every atexit handler runs (E3 save, Langfuse / OTEL
+    shutdown, logging), unreachable objects are collected so a file left open is flushed, and stdout /
+    stderr are flushed, as is any file object still open. An uncaught exception takes the normal path
+    (traceback, normal exit).
+    """
+    import atexit
+    import gc
+    import os
+    import threading
+
+    try:
+        app()
+    except SystemExit as exc:
+        code = _exit_code(exc.code)
+    else:
+        code = 0
+    for thread in threading.enumerate():
+        if thread is not threading.main_thread() and not thread.daemon:
+            thread.join()
+    atexit._run_exitfuncs()
+    gc.collect()
+    _flush_open_files()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
 if __name__ == "__main__":
-    app()
+    main()

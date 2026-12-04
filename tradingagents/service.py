@@ -262,8 +262,20 @@ def _is_auth(error, code, text, name) -> bool:
     return code in (401, 403) or bool(re.search(r"\b(UNAUTHENTICATED|PERMISSION_DENIED)\b|API key not valid", text))
 
 
+_NETWORK_TEXT = re.compile(r"Temporary failure in name resolution|Name or service not known|nodename nor servname"
+                           r"|Network is unreachable|No route to host|Connection (refused|reset)|getaddrinfo failed"
+                           r"|Failed to establish a new connection", re.IGNORECASE)
+
+
+def _is_network(error, code, text, name) -> bool:
+    """The provider could not be reached at all (DNS, refused, reset, no route): no HTTP status came back."""
+    return (isinstance(error, ConnectionError) or name in ("ConnectError", "APIConnectionError")
+            or bool(_NETWORK_TEXT.search(text)))
+
+
 _PROVIDER_CATEGORIES = (("rate_limited", _is_rate_limited), ("provider_unavailable", _is_unavailable),
-                        ("timeout", _is_timeout), ("model_not_found", _is_model_not_found), ("auth", _is_auth))
+                        ("timeout", _is_timeout), ("network_unavailable", _is_network),
+                        ("model_not_found", _is_model_not_found), ("auth", _is_auth))
 
 
 def _provider_category(error: BaseException) -> str:

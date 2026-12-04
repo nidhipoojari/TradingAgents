@@ -43,6 +43,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 PHASE1_TREE = HERE.parent / "TradingAgents-Phase1"
+# The Phase 2 code as benchmarked on 2026-11-14 (commit 4cb431e), checked out separately for p2-vs-p3.
+PHASE2_CODE_TREE = Path(os.environ.get("EVAL_PHASE2_TREE", str(HERE.parent / "TradingAgents-phase2-code")))
 DATE = "2026-10-23"
 MODEL = "gemini-3.5-flash-lite"
 BACKUP = "gemini-3.1-flash-lite"
@@ -91,8 +93,31 @@ PLANS = {
                                "TRADINGAGENTS_QUICK_FALLBACK_LLM": os.environ.get("EVAL_FORCED_BACKUP", MODEL),
                                "TRADINGAGENTS_DEEP_FALLBACK_LLM": os.environ.get("EVAL_FORCED_BACKUP", MODEL)},
                        "runs": [("NVDA", {})], "est_tokens": 31_000},
+    # Phase 3 (Section 4, 2026-12-03): the phase2 plan's exact conditions and run order on the Phase 3 tree.
+    # Each --out directory starts with an empty E2 cache, so NVDA run 1 is cold and runs 2-3 warm, as in phase2.
+    "phase3": {"tree": HERE, "env": PHASE2, "runs": [(t, {}) for t in STANDARD], "est_tokens": 31_000},
+    # Secondary: the full workflow (all four stock analysts), same models and rounds. Not comparable with the
+    # one-analyst baseline; reported separately.
+    # Phase 2 code and Phase 3 code alternating run by run (P2, P3, P2, P3, ...), same conditions, so both
+    # meet the same Gemini and the same computer. Each code version keeps its own E2 cache, so each sees the
+    # phase2 plan's cold/warm order (NVDA cold, warm, warm; AAPL, MSFT cold).
+    "p2-vs-p3": {"tree": HERE, "env": PHASE2, "trees": {"p2": PHASE2_CODE_TREE, "p3": HERE},
+                 "runs": [(t, {}, code) for t in STANDARD for code in ("p2", "p3")], "est_tokens": 31_000},
+    "phase3-full": {"tree": HERE, "env": PHASE2, "runs": [("NVDA", {}), ("AAPL", {}), ("MSFT", {})],
+                    "est_tokens": 60_000,
+                    "cli_args": ["--analysts", "market,sentiment,news,fundamentals"]},
 }
 CLI_ARGS = ["--date", DATE, "--analysts", "market", "--no-checkpoint", "--save", "--no-show"]
+
+
+def _cli_args(plan: dict) -> list[str]:
+    """CLI_ARGS with the plan's own overrides (only --analysts is overridden today)."""
+    override = plan.get("cli_args")
+    if not override:
+        return CLI_ARGS
+    args = list(CLI_ARGS)
+    args[args.index("--analysts") + 1] = override[1]
+    return args
 # Phase 1 baseline as stated in the report's Section 4.2 (used when no phase1 plan was run).
 STATED_PHASE1 = {"latency_median_s": "41.2", "cost_mean_usd": "0.0311", "tokens_mean": "74611",
                  "tokens_in_mean": "n/a", "tokens_out_mean": "n/a", "llm_calls_mean": "n/a",
@@ -199,7 +224,62 @@ def _collect(run_dir: Path, ticker: str, primary_model: str) -> dict:
     return row
 
 
-def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path | None) -> None:
+def _pressure_total(kind: str) -> float | None:
+    """Seconds, since boot, that some task waited for this resource (Linux PSI); None where unavailable."""
+    try:
+        line = Path(f"/proc/pressure/{kind}").read_text().splitlines()[0]
+        return int(line.rsplit("total=", 1)[1]) / 1e6
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def machine_load() -> dict:
+    """How busy this computer is now: 1-min load average, CPUs, memory available, CPU/memory stall totals."""
+    available = None
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                available = round(int(line.split()[1]) / 1024 / 1024, 2)
+    except OSError:
+        pass
+    return {"load_1m": round(os.getloadavg()[0], 2), "cpus": os.cpu_count(), "mem_available_gb": available,
+            "cpu_stall_total": _pressure_total("cpu"), "mem_stall_total": _pressure_total("memory")}
+
+
+def wait_until_idle(max_load: float, limit: float = 300.0, poll: float = 5.0) -> tuple[dict, float]:
+    """Wait (up to ``limit`` s) until the 1-min load average is at most ``max_load``; return the load and wait."""
+    began = time.monotonic()
+    load = machine_load()
+    while load["load_1m"] > max_load and time.monotonic() - began < limit:
+        print(f"    computer busy (load {load['load_1m']} > {max_load}); waiting ...", flush=True)
+        time.sleep(poll)
+        load = machine_load()
+    return load, round(time.monotonic() - began, 1)
+
+
+def _stall(before: dict, after: dict, key: str) -> float | None:
+    if before[key] is None or after[key] is None:
+        return None
+    return round(after[key] - before[key], 3)
+
+
+def load_columns(before: dict, after: dict, waited: float) -> dict:
+    """The runs.csv columns that say how busy the computer was: before the run, and stalls during it."""
+    return {"load_1m_before": before["load_1m"], "mem_available_gb_before": before["mem_available_gb"],
+            "idle_wait_seconds": waited, "cpu_stall_seconds_during": _stall(before, after, "cpu_stall_total"),
+            "mem_stall_seconds_during": _stall(before, after, "mem_stall_total")}
+
+
+def _run_entry(index: int, item: tuple) -> tuple[str, str, dict, str | None]:
+    """(run_id, ticker, extra env, code version or None) for one planned run."""
+    ticker, extra, *code = item
+    version = code[0] if code else None
+    run_id = f"{index:02d}_{ticker}{'_trace_off' if extra else ''}{'_' + version if version else ''}"
+    return run_id, ticker, extra, version
+
+
+def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path | None,
+             max_load: float | None = None) -> None:
     plan = PLANS[name]
     tree: Path = plan["tree"]
     # Runs start in the tree under test, so every path handed to them is absolute.
@@ -212,18 +292,21 @@ def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path
     if primary_model.endswith("does-not-exist"):
         primary_model = plan["env"]["TRADINGAGENTS_QUICK_FALLBACK_LLM"]
 
+    trees: dict = plan.get("trees") or {None: tree}
     probe_env = _env(out / "probe", cache_dir, plan["env"])
-    imports = _check_imports(tree, probe_env)
-    runs = [(f"{i:02d}_{t}{'_trace_off' if extra else ''}", t, extra) for i, (t, extra) in enumerate(plan["runs"], 1)]
+    all_imports = {version: _check_imports(path, probe_env) for version, path in trees.items()}
+    imports = next(iter(all_imports.values()))
+    runs = [_run_entry(i, item) for i, item in enumerate(plan["runs"], 1)]
     price = _pricing()[MODEL]
     est = len(runs) * plan["est_tokens"] * (0.87 * price["input_per_million_usd"]
                                             + 0.13 * price["output_per_million_usd"]) / 1e6
 
     print(f"Plan {name}: {len(runs)} runs in {tree}")
-    print(f"Imports from: {imports['tradingagents']}")
+    for version, found in all_imports.items():
+        print(f"Imports{' (' + version + ')' if version else ''} from: {found['tradingagents']}")
     print(f"Estimated API cost: ${est:.3f} ({plan['est_tokens']:,} tokens/run, 87% input)")
     print("Conditions:", json.dumps(_secret_free(probe_env), indent=1))
-    for run_id, ticker, extra in runs:
+    for run_id, ticker, extra, _version in runs:
         print(f"  {run_id}: {ticker} {extra or ''}")
     if dry_run:
         return
@@ -235,26 +318,32 @@ def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path
     manifest = {
         "plan": name, "started_utc": datetime.now(UTC).isoformat(), "tree": str(tree),
         "git_head": _git(tree, "rev-parse", "HEAD"), "git_dirty_files": _git(tree, "status", "--short").splitlines(),
+        "code_versions": {str(v): {"tree": str(p), "git_head": _git(p, "rev-parse", "HEAD")}
+                          for v, p in trees.items()},
         "python": sys.version, "imports": imports, "cache_from": str(cache_from) if cache_from else None,
         "packages": subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True).stdout.splitlines(),
-        "conditions": _secret_free(probe_env), "cli_args": CLI_ARGS, "runs": [],
+        "conditions": _secret_free(probe_env), "cli_args": _cli_args(plan), "runs": [],
     }
     rows = []
-    for index, (run_id, ticker, extra) in enumerate(runs):
+    for index, (run_id, ticker, extra, version) in enumerate(runs):
+        run_tree = trees.get(version, tree)
         if index and pause:
             time.sleep(pause)
         run_dir = out / run_id
         run_dir.mkdir()
-        env = _env(run_dir, cache_dir, plan["env"], extra)
-        print(f"[{name}] {run_id} ...", flush=True)
+        # One E2 cache per code version, so each version sees the same cold/warm order.
+        env = _env(run_dir, cache_dir / version if version else cache_dir, plan["env"], extra)
+        before, waited = wait_until_idle(max_load) if max_load is not None else (machine_load(), 0.0)
+        print(f"[{name}] {run_id} ... (load {before['load_1m']}, {before['mem_available_gb']} GB free)", flush=True)
         began = time.perf_counter()
         with (run_dir / "console.log").open("w") as log:
-            proc = subprocess.run([sys.executable, "-m", "cli.main", "--ticker", ticker, *CLI_ARGS],
-                                  cwd=tree, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+            proc = subprocess.run([sys.executable, "-m", "cli.main", "--ticker", ticker, *_cli_args(plan)],
+                                  cwd=run_tree, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         wall = round(time.perf_counter() - began, 3)
-        row = {"plan": name, "run_id": run_id, "ticker": ticker,
+        row = {"plan": name, "run_id": run_id, "ticker": ticker, "code": version or name,
                "tracing": env.get("E3_TRACE_ENABLED") == "1", "exit_code": proc.returncode,
-               "wall_seconds": wall, **_collect(run_dir, ticker, primary_model)}
+               "wall_seconds": wall, **_collect(run_dir, ticker, primary_model),
+               **load_columns(before, machine_load(), waited)}
         row["success"] = proc.returncode == 0 and row["rating"] is not None
         rows.append(row)
         manifest["runs"].append({"run_id": run_id, "extra_env": extra})
@@ -369,11 +458,14 @@ def main() -> None:
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--pause", type=float, default=10.0, help="seconds between runs (rate limits)")
     run.add_argument("--cache-from", type=Path, help="copy this plan dir's data_cache first (warm cache)")
+    run.add_argument("--max-load", type=float, default=None,
+                     help="before each run, wait (up to 5 min) until the 1-min load average is at most this; "
+                          "the load before and CPU/memory stalls during each run are recorded either way")
     summ = sub.add_parser("summarize")
     summ.add_argument("dirs", type=Path, nargs="+")
     args = parser.parse_args()
     if args.command == "run":
-        run_plan(args.plan, args.out, args.dry_run, args.pause, args.cache_from)
+        run_plan(args.plan, args.out, args.dry_run, args.pause, args.cache_from, args.max_load)
     else:
         summarize(args.dirs)
 

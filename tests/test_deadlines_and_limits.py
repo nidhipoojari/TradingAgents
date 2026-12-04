@@ -195,11 +195,16 @@ def test_a_frozen_worker_is_stopped_by_the_deadline_before_the_watchdog(worker_e
             break
         time.sleep(0.05)
     assert pool._ready is not None and pool._ready.wait_ready(60)
-    deadline = RunDeadline(analysis_seconds=4.0, step_seconds=60, grace_seconds=1.0)
+    # 12 s, not 4 s: with every core busy (as in a full-suite run) the warm worker had not made its first two
+    # calls within 4 s, so the deadline stopped the run before the freeze this test is about (measured
+    # 2026-12-03: llm_calls_succeeded 0, 3 of 3 runs). 12 + 1 + 6 s stays well under the 30 s watchdog.
+    analysis_seconds = 12.0
+    deadline = RunDeadline(analysis_seconds=analysis_seconds, step_seconds=60, grace_seconds=1.0)
     started = time.monotonic()
     with pytest.raises(service.AnalysisDeadlineExceeded) as caught:
         worker.run_in_worker(_worker_request(worker_env, deadline), setup="tests.worker_fakes:freeze_after_two_calls")
-    assert time.monotonic() - started < 4.0 + 1.0 + 6.0          # well before the 30 s heartbeat limit
+    elapsed = time.monotonic() - started
+    assert elapsed < analysis_seconds + 1.0 + 6.0 < worker.DEFAULT_HEARTBEAT_SECONDS   # before the watchdog
     failure = caught.value.analysis_failure
     assert caught.value.deadline["which"] == "analysis"
     assert failure["llm_calls_succeeded"] == 2 and failure["worker_checkpoint"]["tool_calls_started"] >= 1

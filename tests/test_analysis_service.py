@@ -349,3 +349,35 @@ def test_a_deferred_e3_summary_is_linked_into_the_run_record(tmp_path):
 
     assert service.attach_e3_summary(request, "r-cli", None) is False            # E3 off: nothing to link
     assert service.attach_e3_summary(request, "no-such-run", summary) is False   # never raises
+
+
+@pytest.mark.unit
+def test_network_down_on_both_models_fails_cleanly_as_network_unavailable(tmp_path, monkeypatch, offline):  # noqa: F811
+    """No network: E1 tries the backup, it fails the same way, and the run stops with a clear category, a
+    hint, its usage on record and the process freed."""
+    class Unreachable(ScriptedModel):
+        def bind_tools(self, tools, **kwargs) -> Runnable:
+            return super().bind_tools(tools, **kwargs)
+
+        def _generate(self, *a, **k):
+            raise ConnectionRefusedError(111, "Connection refused")
+
+    down = Unreachable()
+
+    def create(config, tier, **kwargs):
+        return _Client(down.model_copy(update={"callbacks": kwargs.get("callbacks")}))
+
+    monkeypatch.setattr(e1_routing, "create_tier_client", create)
+    request = _request(tmp_path, config={
+        "quick_think_llm": "main-model", "deep_think_llm": "main-model",
+        "quick_fallback_llm": "backup-model", "deep_fallback_llm": "backup-model"})
+
+    with pytest.raises(ConnectionRefusedError) as caught:
+        service.run_analysis(request)
+
+    assert service.error_category(caught.value) == "network_unavailable"
+    assert "internet connection" in service.failure_hint(caught.value)
+    record = caught.value.analysis_failure
+    assert record["error_category"] == "network_unavailable" and record["status"] == "failed"
+    assert any("switching to backup-model" in line for line in record["e1_fallback_events"])
+    assert not service.is_busy()

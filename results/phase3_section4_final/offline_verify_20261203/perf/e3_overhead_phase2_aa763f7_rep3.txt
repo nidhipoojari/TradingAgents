@@ -1,0 +1,11 @@
+code: /tmp/tradingagents-phase2-check/tradingagents/__init__.py
+Langfuse was not able to parse the LLM model. The LLM call will be recorded without model name. Please create an issue: https://github.com/langfuse/langfuse/issues/new/choose
+Transient error HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: /api/public/otel/v1/traces (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")) encountered while exporting spans batch, retrying in 0.91s.
+Transient error HTTPConnectionPool(host='127.0.0.1', port=9): Max retries exceeded with url: /api/public/otel/v1/traces (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=9): Failed to establish a new connection: [Errno 111] Connection refused")) encountered while exporting spans batch, retrying in 1.78s.
+runs per arm: 50, LLM calls per run: 10
+off median: 7.79 ms/run
+on  median: 44.75 ms/run
+added by tracing: 36.96 ms/run
+  = 0.138% of a 26.825 s Phase 2 run
+  = 0.125% of a 29.635 s Phase 2 run
+  = 0.122% of a 30.201 s Phase 2 run

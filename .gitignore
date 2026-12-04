@@ -231,3 +231,6 @@ paper_orders.jsonl
 
 # Optional Playwright system libraries unpacked without root (scripts/smoke/setup_playwright.sh --user-libs)
 /.playwright-libs/
+
+# Memory-log lock files left by analysis runs (empty, not evidence).
+*.md.lock

@@ -1,0 +1,172 @@
+........................................................................ [  3%]
+........................................................................ [  6%]
+.......................s................................................ [  9%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 19%]
+........................................................................ [ 23%]
+........................................................................ [ 26%]
+........................................................................ [ 29%]
+........................................................................ [ 33%]
+............................................................. [ 35%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 45%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+....................................................... [ 54%]
+........................................................................ [ 58%]
+........................................................................ [ 61%]
+........................................................................ [ 64%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 81%]
+........................................................................ [ 84%]
+........................................................................ [ 87%]
+........................................................................ [ 91%]
+........................................................................ [ 94%]
+...............................................................F........ [ 97%]
+.................................................                        [100%]
+=================================== FAILURES ===================================
+____________ test_a_worker_that_hangs_once_at_startup_is_recovered _____________
+
+e3_env = PosixPath('/tmp/pytest-of-sbhat/pytest-95/test_a_worker_that_hangs_once_0')
+caplog = <_pytest.logging.LogCaptureFixture object at 0x70b88a326870>
+
+    @pytest.mark.unit
+    def test_a_worker_that_hangs_once_at_startup_is_recovered(e3_env, caplog):
+        with caplog.at_level("WARNING", logger="tradingagents.worker"):
+>           result = worker.run_in_worker(_request(e3_env), ready_timeout=8.0, setup="tests.worker_fakes:hang_first_startup")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_worker.py:344: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tradingagents/worker.py:1101: in run_in_worker
+    supervisor.start(pool, ready_timeout)
+tradingagents/worker.py:928: in start
+    self.worker = self._take_worker(pool, remaining, ready_timeout)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tradingagents/worker.py:939: in _take_worker
+    return pool.take(self._ready_wait(remaining, ready_timeout),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <tradingagents.worker.WorkerPool object at 0x70b88a3243b0>
+ready_timeout = 8.0, attempts = 2, cancel = None
+
+    def take(self, ready_timeout: float | None = None, attempts: int = 2,
+             cancel: threading.Event | None = None) -> _Worker:
+        """A worker that has reported ready; replaces unready ones, then gives up.
+    
+        Raises WorkerStartupCancelled as soon as ``cancel`` is set while waiting; a worker still
+        starting then becomes the pool's spare, so its start-up is not wasted."""
+        timeout = _env_seconds(READY_ENV, DEFAULT_READY_SECONDS) if ready_timeout is None else ready_timeout
+        with self._lock:
+            worker, self._ready = self._ready, None
+        problems = []
+        for _ in range(attempts):
+            if worker is None or not worker.process.is_alive():
+                if worker is not None:
+                    logger.warning("analysis worker %s died while waiting as a spare (exit code %s); replacing it",
+                                   worker.process.pid, worker.process.exitcode)
+                    self.replacements += 1
+                worker = _Worker(self.setup)
+            # A spare had its own start-up time already; it gets the full timeout from now too.
+            budget = timeout + max(0.0, time.monotonic() - worker.started)
+            if worker.wait_ready(budget, cancel):
+                return worker
+            if worker.problem == STARTUP_CANCELLED:
+                self._keep_as_spare(worker)
+                raise WorkerStartupCancelled("the request was cancelled while its worker was starting")
+            logger.warning("analysis worker %s failed to start: %s; replacing it", worker.process.pid, worker.problem)
+            problems.append(worker.problem)
+            self.replacements += 1
+            worker.stop()
+            worker = None
+>       raise WorkerStartupError("no analysis worker became ready: " + "; ".join(problems))
+E       tradingagents.worker.WorkerStartupError: no analysis worker became ready: not ready after 8.00576s; not ready after 8.00412s
+
+tradingagents/worker.py:466: WorkerStartupError
+------------------------------ Captured log call -------------------------------
+WARNING  tradingagents.worker:worker.py:461 analysis worker 167167 failed to start: not ready after 8.00576s; replacing it
+WARNING  tradingagents.worker:worker.py:461 analysis worker 167193 failed to start: not ready after 8.00412s; replacing it
+=============================== warnings summary ===============================
+tests/test_anthropic_effort.py::TestEffortGate::test_unsupported_models_do_not_receive_effort[claude-haiku-5-0]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-haiku-5-0' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_unsupported_models_do_not_receive_effort[claude-haiku-4-7-preview]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-haiku-4-7-preview' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_unsupported_models_do_not_receive_effort[claude-sonnet-4-5]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-sonnet-4-5' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_unsupported_models_do_not_receive_effort[claude-sonnet-4-0]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-sonnet-4-0' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_current_opus_and_sonnet_receive_effort[claude-opus-4-5]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-opus-4-5' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_current_opus_and_sonnet_receive_effort[claude-opus-4-6]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-opus-4-6' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_current_opus_and_sonnet_receive_effort[claude-sonnet-4-6]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-sonnet-4-6' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_future_opus_sonnet_inherit_effort_via_pattern[claude-opus-5-0]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-opus-5-0' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_future_opus_sonnet_inherit_effort_via_pattern[claude-sonnet-5-0]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-sonnet-5-0' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_claude_5_family_receives_effort[claude-mythos-5]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-mythos-5' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_mythos_preview_receives_effort
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-mythos-preview' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_anthropic_effort.py::TestEffortGate::test_unknown_anthropic_model_does_not_receive_effort
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/anthropic_client.py:61: RuntimeWarning: Model 'claude-experimental-x' is not in the known model list for provider 'anthropic'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_google_thinking_level.py::test_latest_alias_remaps_minimal_to_low[gemini-flash-latest]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/google_client.py:46: RuntimeWarning: Model 'gemini-flash-latest' is not in the known model list for provider 'google'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_google_thinking_level.py::test_latest_alias_remaps_minimal_to_low[gemini-pro-latest]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/google_client.py:46: RuntimeWarning: Model 'gemini-pro-latest' is not in the known model list for provider 'google'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_ollama_base_url.py::test_resolver_does_not_affect_other_providers
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/openai_client.py:346: RuntimeWarning: Model 'm' is not in the known model list for provider 'xai'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_ollama_base_url.py::test_resolver_does_not_affect_other_providers
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/openai_client.py:346: RuntimeWarning: Model 'm' is not in the known model list for provider 'deepseek'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_openai_reasoning_effort.py::test_non_reasoning_model_drops_effort
+tests/test_temperature_config.py::TestTemperatureForwarding::test_temperature_reaches_client_when_set[openai-gpt-4.1]
+tests/test_temperature_config.py::TestTemperatureForwarding::test_temperature_omitted_leaves_provider_default
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/openai_client.py:346: RuntimeWarning: Model 'gpt-4.1' is not in the known model list for provider 'openai'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+tests/test_temperature_config.py::TestTemperatureForwarding::test_temperature_reaches_client_when_set[deepseek-deepseek-chat]
+  /home/sbhat/Projects/TradingAgents-phase3-feedback/tradingagents/llm_clients/openai_client.py:346: RuntimeWarning: Model 'deepseek-chat' is not in the known model list for provider 'deepseek'. Continuing anyway.
+    self.warn_if_unknown_model()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_bedrock_provider.py:74: could not import 'langchain_aws': No module named 'langchain_aws'
+1 failed, 2179 passed, 1 skipped, 1 deselected, 20 warnings, 100 subtests passed in 513.30s (0:08:33)

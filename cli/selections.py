@@ -39,7 +39,16 @@ from cli.prompts import (
 )
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.llm_clients.factory import REASONING_EFFORT_PROVIDERS
-from tradingagents.llm_clients.openai_client import check_endpoint
+from tradingagents.llm_clients.provider_names import in_openai_family
+
+
+def _check_endpoint(provider: str, url: str | None) -> None:
+    """openai_client.check_endpoint, loading that module (and langchain_openai) only for a provider in
+    its registry; for any other provider the check has nothing to refuse."""
+    if in_openai_family(provider):
+        from tradingagents.llm_clients.openai_client import check_endpoint
+
+        check_endpoint(provider, url)
 
 
 def get_user_selections(flags=None):
@@ -92,7 +101,7 @@ def _check_tier_providers(main_provider: str, backend_url: str | None = None) ->
         # The tier's endpoint, as create_tier_client resolves it.
         url = DEFAULT_CONFIG.get(f"{tier}_think_backend_url") or (backend_url if on_main else None)
         try:
-            check_endpoint(provider, url)
+            _check_endpoint(provider, url)
         except ValueError as exc:
             console.print(f"[red]{exc}[/red]")
             raise typer.Exit(code=1) from None

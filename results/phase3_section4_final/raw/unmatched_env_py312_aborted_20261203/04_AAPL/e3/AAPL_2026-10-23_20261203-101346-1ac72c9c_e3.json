@@ -1,0 +1,263 @@
+{
+  "schema": "tradingagents-e3-summary-v1",
+  "created_at_utc": "2026-12-03T15:15:43.334509+00:00",
+  "ticker": "AAPL",
+  "analysis_date": "2026-10-23",
+  "status": "failed",
+  "decision": null,
+  "run_error": "GoogleAPIError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+  "wall_time_seconds": 115.827,
+  "observed_llm_calls": 10,
+  "observed_llm_errors": 4,
+  "timing": {
+    "llm_busy_seconds": 109.541,
+    "summed_llm_latency_seconds": 109.541,
+    "before_first_llm_seconds": 2.382,
+    "between_llm_calls_seconds": 3.846,
+    "after_last_llm_seconds": 0.059
+  },
+  "per_call": [
+    {
+      "agent": "Market Analyst",
+      "model": "gemini-3.5-flash-lite",
+      "start_offset_ms": 2381.72,
+      "latency_ms": 6814.55,
+      "input_tokens": 1816,
+      "output_tokens": 140,
+      "had_error": false,
+      "usage_reported": true,
+      "error_code": null,
+      "cached_input_tokens": 0,
+      "reasoning_tokens": null
+    },
+    {
+      "agent": "Market Analyst",
+      "model": "gemini-3.5-flash-lite",
+      "start_offset_ms": 12466.29,
+      "latency_ms": 6478.8,
+      "input_tokens": 5061,
+      "output_tokens": 1167,
+      "had_error": false,
+      "usage_reported": true,
+      "error_code": null,
+      "cached_input_tokens": 0,
+      "reasoning_tokens": null
+    },
+    {
+      "agent": "Bull Researcher",
+      "model": "gemini-3.5-flash-lite",
+      "start_offset_ms": 18986.26,
+      "latency_ms": 11645.73,
+      "input_tokens": 1552,
+      "output_tokens": 808,
+      "had_error": false,
+      "usage_reported": true,
+      "error_code": null,
+      "cached_input_tokens": 0,
+      "reasoning_tokens": null
+    },
+    {
+      "agent": "Bear Researcher",
+      "model": "gemini-3.5-flash-lite",
+      "start_offset_ms": 30668.86,
+      "latency_ms": 38829.44,
+      "input_tokens": 2367,
+      "output_tokens": 811,
+      "had_error": false,
+      "usage_reported": true,
+      "error_code": null,
+      "cached_input_tokens": 0,
+      "reasoning_tokens": null
+    },
+    {
+      "agent": "Research Manager",
+      "model": "gemini-3.5-flash-lite",
+      "start_offset_ms": 69604.79,
+      "latency_ms": 1216.5,
+      "input_tokens": null,
+      "output_tokens": null,
+      "had_error": true,
+      "usage_reported": false,
+      "error_code": 503,
+      "cached_input_tokens": null,
+      "reasoning_tokens": null
+    },
+    {
+      "agent": "Research Manager",
+      "model": "gemini-3.1-flash-lite",
+      "start_offset_ms": 70975.06,
+      "latency_ms": 10586.99,
+      "input_tokens": null,
+      "output_tokens": null,
+      "had_error": true,
+      "usage_reported": false,
+      "error_code": 503,
+      "cached_input_tokens": null,
+      "reasoning_tokens": null
+    },
+    {
+      "agent": "Research Manager",
+      "model": "gemini-3.5-flash-lite",
+      "start_offset_ms": 81609.16,
+      "latency_ms": 14369.83,
+      "input_tokens": 2051,
+      "output_tokens": 340,
+      "had_error": false,
+      "usage_reported": true,
+      "error_code": null,
+      "cached_input_tokens": 0,
+      "reasoning_tokens": null
+    },
+    {
+      "agent": "Trader",
+      "model": "gemini-3.5-flash-lite",
+      "start_offset_ms": 96048.89,
+      "latency_ms": 1290.81,
+      "input_tokens": 1957,
+      "output_tokens": 179,
+      "had_error": false,
+      "usage_reported": true,
+      "error_code": null,
+      "cached_input_tokens": 0,
+      "reasoning_tokens": null
+    },
+    {
+      "agent": "Aggressive Analyst",
+      "model": "gemini-3.5-flash-lite",
+      "start_offset_ms": 97442.38,
+      "latency_ms": 16669.53,
+      "input_tokens": null,
+      "output_tokens": null,
+      "had_error": true,
+      "usage_reported": false,
+      "error_code": 503,
+      "cached_input_tokens": null,
+      "reasoning_tokens": null
+    },
+    {
+      "agent": "Aggressive Analyst",
+      "model": "gemini-3.1-flash-lite",
+      "start_offset_ms": 114129.63,
+      "latency_ms": 1638.7,
+      "input_tokens": null,
+      "output_tokens": null,
+      "had_error": true,
+      "usage_reported": false,
+      "error_code": 503,
+      "cached_input_tokens": null,
+      "reasoning_tokens": null
+    }
+  ],
+  "per_agent": {
+    "Aggressive Analyst": {
+      "llm_calls": 2,
+      "errors": 2,
+      "observed_llm_latency_ms": 18308.23,
+      "input_tokens_reported": 0,
+      "output_tokens_reported": 0,
+      "missing_usage_events": 2,
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Bear Researcher": {
+      "llm_calls": 1,
+      "errors": 0,
+      "observed_llm_latency_ms": 38829.44,
+      "input_tokens_reported": 2367,
+      "output_tokens_reported": 811,
+      "missing_usage_events": 0,
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Bull Researcher": {
+      "llm_calls": 1,
+      "errors": 0,
+      "observed_llm_latency_ms": 11645.73,
+      "input_tokens_reported": 1552,
+      "output_tokens_reported": 808,
+      "missing_usage_events": 0,
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Market Analyst": {
+      "llm_calls": 2,
+      "errors": 0,
+      "observed_llm_latency_ms": 13293.35,
+      "input_tokens_reported": 6877,
+      "output_tokens_reported": 1307,
+      "missing_usage_events": 0,
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Research Manager": {
+      "llm_calls": 3,
+      "errors": 2,
+      "observed_llm_latency_ms": 26173.32,
+      "input_tokens_reported": 2051,
+      "output_tokens_reported": 340,
+      "missing_usage_events": 2,
+      "models": [
+        "gemini-3.1-flash-lite",
+        "gemini-3.5-flash-lite"
+      ]
+    },
+    "Trader": {
+      "llm_calls": 1,
+      "errors": 0,
+      "observed_llm_latency_ms": 1290.81,
+      "input_tokens_reported": 1957,
+      "output_tokens_reported": 179,
+      "missing_usage_events": 0,
+      "models": [
+        "gemini-3.5-flash-lite"
+      ]
+    }
+  },
+  "estimated_cost_usd": null,
+  "known_usage_cost_usd": 0.013054,
+  "cost_complete": false,
+  "priced_llm_calls": 6,
+  "unpriced_llm_calls": 4,
+  "cost_note": "Not calculated: 4 call(s) reported no token usage (no tokens are assumed for them).",
+  "failed_calls_without_usage": 4,
+  "failed_calls_with_usage": 0,
+  "estimated_cost_usd_successful_calls": 0.013054,
+  "tokens_reported": {
+    "input": 14804,
+    "output": 3445,
+    "cached_input": 0,
+    "reasoning": 0,
+    "calls_without_usage": 4
+  },
+  "cost_basis": {
+    "estimated_cost_usd": "estimate: provider-reported tokens x the prices in E3_PRICING_JSON; not a charge",
+    "cached_input": "priced at cached_input_per_million_usd where the pricing file gives it, otherwise at the full input price (conservative)",
+    "actual_billing_usd": null,
+    "actual_billing_status": "not verified: providers do not report a charge per request; compare with your billing export (scripts/reconcile_billing.py)"
+  },
+  "limitations": [
+    "Unattributed events may appear when the agent/node is absent from callback metadata.",
+    "Tokens are counted only when reported by the underlying provider.",
+    "Callback LLM latency is not the same as end-to-end run latency.",
+    "Langfuse tracing records observations; it does not itself change E1 model routing or trigger fallback."
+  ],
+  "pre_analysis_seconds": 0.012,
+  "analysis_seconds": 115.793,
+  "post_analysis_seconds": 0.021,
+  "timing_boundaries": {
+    "wall_time_seconds": "E3 session start (after the run's setup questions, before the graph is built) to the summary save: after the report prompts for the CLI, as in Phase 2; at the end of the analysis for the dashboard and MCP, which have no prompts",
+    "pre_analysis_seconds": "E3 session start to the start of graph construction",
+    "analysis_seconds": "graph construction start to the decision recorded and the checkpoint closed",
+    "post_analysis_seconds": "analysis end to the summary save (CLI: report prompts and saving)"
+  },
+  "run_id": "20261203-101346-1ac72c9c",
+  "source": "cli",
+  "sdk_retries_observed": 0,
+  "langfuse_flush": "ok",
+  "langfuse_flush_seconds": 0.379
+}

@@ -81,6 +81,13 @@ class WorkerStartupError(RuntimeError):
     """No analysis worker became ready in time."""
 
 
+STARTUP_CANCELLED = "start-up wait cancelled by the caller"
+
+
+class WorkerStartupCancelled(RuntimeError):
+    """The caller cancelled the request while its worker was still starting (nothing was run)."""
+
+
 class WorkerUnresponsive(RuntimeError):
     """A worker stopped sending heartbeats during a run and was terminated."""
 
@@ -364,29 +371,47 @@ class _Worker:
         self.startup_seconds: float | None = None
         self.problem = ""
 
-    def wait_ready(self, timeout: float) -> bool:
-        """Wait for the child's "ready"; False (with ``problem`` set) if it fails or times out."""
+    def wait_ready(self, timeout: float, cancel: threading.Event | None = None) -> bool:
+        """Wait for the child's "ready"; False (with ``problem`` set) if it fails or times out.
+
+        A set ``cancel`` ends the wait at once (``problem`` says so): the caller gave up on this
+        request, so it must not keep the run slot for the rest of a slow start-up."""
         if self.ready:
             return True
         deadline = self.started + timeout
         while time.monotonic() < deadline:
-            try:
-                if self.conn.poll(0.05):
-                    message = self.conn.recv()
-                    if message[0] == "ready":
-                        self.ready, self.startup_seconds = True, message[2]
-                        return True
-                    if message[0] == "startup_error":
-                        self.problem = message[1]
-                        return False
-            except (EOFError, OSError):
-                self.problem = f"exited during start-up (exit code {self.process.exitcode})"
+            if cancel is not None and cancel.is_set():
+                self.problem = STARTUP_CANCELLED
                 return False
-            if not self.process.is_alive() and not self.conn.poll(0):
-                self.problem = f"exited during start-up (exit code {self.process.exitcode})"
-                return False
+            status = self._poll_ready()
+            if status is not None:
+                return status
         self.problem = f"not ready after {timeout:g}s"
         return False
+
+    def _poll_ready(self) -> bool | None:
+        """One 50 ms look for the start-up message: True ready, False failed, None still starting."""
+        try:
+            if self.conn.poll(0.05):
+                status = self._startup_message(self.conn.recv())
+                if status is not None:
+                    return status
+        except (EOFError, OSError):
+            self.problem = f"exited during start-up (exit code {self.process.exitcode})"
+            return False
+        if not self.process.is_alive() and not self.conn.poll(0):
+            self.problem = f"exited during start-up (exit code {self.process.exitcode})"
+            return False
+        return None
+
+    def _startup_message(self, message) -> bool | None:
+        if message[0] == "ready":
+            self.ready, self.startup_seconds = True, message[2]
+            return True
+        if message[0] == "startup_error":
+            self.problem = message[1]
+            return False
+        return None
 
     def stop(self) -> None:
         if self.process.is_alive():
@@ -409,8 +434,12 @@ class WorkerPool:
         self.replacements = 0
         self._closed = False
 
-    def take(self, ready_timeout: float | None = None, attempts: int = 2) -> _Worker:
-        """A worker that has reported ready; replaces unready ones, then gives up."""
+    def take(self, ready_timeout: float | None = None, attempts: int = 2,
+             cancel: threading.Event | None = None) -> _Worker:
+        """A worker that has reported ready; replaces unready ones, then gives up.
+
+        Raises WorkerStartupCancelled as soon as ``cancel`` is set while waiting; a worker still
+        starting then becomes the pool's spare, so its start-up is not wasted."""
         timeout = _env_seconds(READY_ENV, DEFAULT_READY_SECONDS) if ready_timeout is None else ready_timeout
         with self._lock:
             worker, self._ready = self._ready, None
@@ -424,14 +453,27 @@ class WorkerPool:
                 worker = _Worker(self.setup)
             # A spare had its own start-up time already; it gets the full timeout from now too.
             budget = timeout + max(0.0, time.monotonic() - worker.started)
-            if worker.wait_ready(budget):
+            if worker.wait_ready(budget, cancel):
                 return worker
+            if worker.problem == STARTUP_CANCELLED:
+                self._keep_as_spare(worker)
+                raise WorkerStartupCancelled("the request was cancelled while its worker was starting")
             logger.warning("analysis worker %s failed to start: %s; replacing it", worker.process.pid, worker.problem)
             problems.append(worker.problem)
             self.replacements += 1
             worker.stop()
             worker = None
         raise WorkerStartupError("no analysis worker became ready: " + "; ".join(problems))
+
+    def _keep_as_spare(self, worker: _Worker) -> None:
+        """A healthy worker whose request was cancelled before it ran: keep it warm, or stop it."""
+        worker.problem = ""
+        with self._lock:
+            if self._ready is None and not self._closed and not _SHUTTING_DOWN.is_set() \
+                    and worker.process.is_alive():
+                self._ready = worker
+                return
+        worker.stop()
 
     def replenish(self) -> None:
         def start():
@@ -883,16 +925,25 @@ class _Supervisor:
         if remaining is not None and remaining <= 0:
             raise self._not_started(f"analysis deadline reached before a worker was ready "
                                     f"({deadline.analysis_seconds:g} s)")
+        self.worker = self._take_worker(pool, remaining, ready_timeout)
+        sent = self.request if deadline is None else replace(self.request, deadline=deadline.for_handoff())
+        self.worker.conn.send(("run", sent, dict(os.environ)))
+        self.last_heard = time.monotonic()
+
+    def _take_worker(self, pool, remaining: float | None, ready_timeout: float | None):
+        """A ready worker from the pool. A cancel (MCP timeout, client gone, cancel button) while one
+        is starting ends the wait at once, so the run slot is released without waiting out start-up."""
+        if self.cancel is not None and self.cancel.is_set():
+            raise service.AnalysisCancelled(self.request.run_id, "before the worker started")
         try:
-            self.worker = pool.take(self._ready_wait(remaining, ready_timeout),
-                                    attempts=2 if remaining is None or remaining > 5 else 1)
+            return pool.take(self._ready_wait(remaining, ready_timeout),
+                             attempts=2 if remaining is None or remaining > 5 else 1, cancel=self.cancel)
+        except WorkerStartupCancelled:
+            raise service.AnalysisCancelled(self.request.run_id, "while the worker was starting") from None
         except WorkerStartupError:
             if self._deadline_gone():
                 raise self._not_started("analysis deadline reached while the worker was starting") from None
             raise
-        sent = self.request if deadline is None else replace(self.request, deadline=deadline.for_handoff())
-        self.worker.conn.send(("run", sent, dict(os.environ)))
-        self.last_heard = time.monotonic()
 
     # ------------------------------------------------------------ stopping
     def _send_cancel(self, grace: float) -> None:

@@ -362,3 +362,63 @@ def test_tls_settings_reach_the_http_server(monkeypatch, tmp_path):
                      "--tls-cert", str(cert), "--tls-key", str(key)])
     assert seen["host"] == "0.0.0.0"
     assert seen["uvicorn_config"] == {"ssl_certfile": str(cert), "ssl_keyfile": str(key)}
+
+
+# ------------------------------------------------------------------ analysis rate limit (Section 4.3)
+@pytest.mark.unit
+def test_analyses_over_the_hourly_limit_are_refused_before_any_model_call(monkeypatch):
+    pytest.importorskip("fastmcp")
+    from fastmcp.exceptions import ToolError
+
+    from tradingagents import mcp_audit
+
+    monkeypatch.setenv(mcp_server.RATE_ENV, "2")
+    started = []
+    finished = []
+    monkeypatch.setattr(mcp_audit.Request, "finish",
+                        lambda self, status, category=None, **k: finished.append((status, category)))
+
+    def run(request, on_event=None, cancel=None):
+        started.append(request.ticker)
+        raise service.AnalysisBusyError("stub: no analysis is run in this test")
+
+    async def go():
+        async with _client(mcp_server.create_server(run=run)) as client:
+            for _ in range(3):
+                with pytest.raises(ToolError) as caught:
+                    await client.call_tool("analyze_stock", {"ticker": "NVDA", "trade_date": PAST})
+                last = str(caught.value)
+            return last
+
+    last = asyncio.run(go())
+    assert started == ["NVDA", "NVDA"]                       # the third request never reached the service
+    assert "rate limit exceeded [rate_limited]" in last and "Nothing was run" in last
+    assert finished[-1] == ("error", "rate_limited")
+
+
+@pytest.mark.unit
+def test_the_rate_window_frees_a_slot_after_an_hour():
+    now = [1000.0]
+    limit = mcp_server.AnalysisRateLimit(window_seconds=3600, clock=lambda: now[0])
+    assert limit.admit(2) is None and limit.admit(2) is None
+    assert limit.admit(2) == pytest.approx(3600.0)           # refused: nothing recorded
+    now[0] += 1800
+    assert limit.admit(2) == pytest.approx(1800.0)
+    now[0] += 1800
+    assert limit.admit(2) is None                            # the first start left the window
+    assert limit.admit(None) is None                         # off: always admitted
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("raw", "expected"), [("", 20), ("5", 5), ("0", None), ("off", None)])
+def test_the_rate_limit_setting(monkeypatch, raw, expected):
+    monkeypatch.setenv(mcp_server.RATE_ENV, raw)
+    assert mcp_server.analyses_per_hour() == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("raw", ["ten", "-1", "2.5"])
+def test_an_unreadable_rate_limit_is_a_server_setting_error(monkeypatch, raw):
+    monkeypatch.setenv(mcp_server.RATE_ENV, raw)
+    with pytest.raises(ValueError, match=mcp_server.RATE_ENV):
+        mcp_server.analyses_per_hour()
