@@ -3,7 +3,7 @@
 Branch `feature/phase3-f1-f2`. This is a checkpoint so that the team can finish testing; it is **not** ready to merge
 into `main`. `origin/main` has moved since this branch started (PR #13, README), so a merge or rebase will be needed
 later. The evidence is in `results/phase3_final_eval_20261127/` (see its README). Earlier evidence is in
-`PHASE3_REPORT_SUPPORT.md`, `PHASE3_GAP_REPORT.md` and `PHASE3_CHANGES.md`.
+`PHASE3_REPORT_SUPPORT.md`, `PHASE3_GAP_REPORT.md` and `PHASE3_CHANGES.md` (repo root).
 
 Labels: **live** = real Gemini calls; **offline** = scripted models and offline data, with no provider and no
 network; **replay** = scripted models replaying real per-call latencies.
