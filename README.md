@@ -146,20 +146,20 @@ All are optional and go in `.env`. Leaving them out keeps the defaults. `.env.ex
 
 ### Phase 3 results
 
-Phase 2 code vs Phase 3 code under the same conditions (`scripts/phase2_eval.py`, NVDA, 2026-10-23, market analyst only, E2 on, 3 runs each). Phase 3 was run on 2026-12-03 on the final code, which includes the shorter agent prompts from PR #20:
+Phase 2 code vs Phase 3 code, run one after the other on the same evening (2026-12-03) on an idle computer, so both faced the same Gemini. `scripts/phase2_eval.py run p2-vs-p3`, Phase 2 benchmark settings (2026-10-23, market analyst only, E2 and E3 on), 5 runs each (NVDA ×3, AAPL, MSFT):
 
-| Metric (NVDA, 3 runs) | Phase 2 | Phase 3 |
-| --- | --- | --- |
-| Tokens (mean) | 31,933 | **24,991 (−22%)** |
-| Estimated cost (mean) | $0.0210 | **$0.0192** |
-| Our own code time (wall time minus time inside model calls, mean) | 4.9 s | **3.6 s** |
-| LLM calls (mean) | 10.3 | 10.3 |
-| Run time (median) | 29.6 s | 40.0 s |
-| One model call (median) | 2.06 s | 3.38 s |
+| Median of 5 | Phase 2 code | Phase 3 code | Change |
+| --- | --- | --- | --- |
+| Run time | 54.94 s | **50.19 s** | −8.6% |
+| Waiting for Gemini | 46.50 s | 44.54 s | same Gemini |
+| Our own code time | 6.71 s | **4.65 s** | −31% |
+| Tokens per run | 30,234 | **25,126** | −17% |
+| Estimated cost per run | $0.0197 | **$0.0173** | −12% |
+| Runs that finished | 5/5 | 5/5 | same |
 
-Phase 3 sends fewer tokens, costs less and spends less time in its own code. The longer run time all came from waiting on Gemini: that evening each call took about 1.6× longer, with 503 "high demand" errors, and E1 switched to the backup model 4 times. All 5 runs still finished. One MSFT run was an outlier at 648 s, because a single call hung until the 600 s Gemini timeout before E1 moved to the backup. Details: [eval/phase3_live_20261203/](eval/phase3_live_20261203/README.md).
+Phase 3 was faster in 4 of the 5 pairs and had lower own-code time in all 5. Gemini was slow that evening (about 45 s of waiting per run), so both medians are above the 29.6 s of our Phase 2 report. Details and raw runs: [results/phase3_perf_20261203/PERF_REPORT.md](results/phase3_perf_20261203/PERF_REPORT.md).
 
-An earlier single matched run on 2026-11-27, before the prompt changes, took 27.4 s with 32,393 tokens, inside Phase 2's range (`results/phase3_matched_nvda_20261127/`).
+A separate Phase 3-only rerun later that night ([eval/phase3_live_20261203/](eval/phase3_live_20261203/README.md)) showed the same pattern against the Phase 2 numbers from 2026-11-14: 22% fewer tokens and less own-code time, with a longer total only because Gemini calls were slower. One MSFT run there hit the 600 s Gemini timeout before E1 moved to the backup.
 
 | Other Phase 3 checks | Result |
 | --- | --- |
