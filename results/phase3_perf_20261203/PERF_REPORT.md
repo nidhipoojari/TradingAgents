@@ -99,6 +99,26 @@ Per run (wall / Gemini / own): 42.27/32.28/9.99 (first run, 2.4 s before the fir
 errors (03_NVDA 1 switch, 05_MSFT 5) and finished. Conclusion: our own time and cost are below Phase 2; the total
 is higher only because Gemini answered more slowly than on 2026-11-14 (fewer tokens, more time).
 
+## 4c. Phase 2 code vs Phase 3 code, alternating, same evening — 2026-12-03 22:00 (live, paid, 10 runs)
+
+`scripts/phase2_eval.py run p2-vs-p3 --max-load 2`: P2, P3, P2, P3, ... with the Phase 2 benchmark's conditions,
+the Phase 2 code at `4cb431e` (as benchmarked 2026-11-14) and the Phase 3 code at `c806c89`, same `.env`, same
+package set, idle computer (load 0.07–0.36), one E2 cache per version (each: NVDA cold, warm, warm; AAPL, MSFT
+cold). Records: `p2_vs_p3_20261203_220020/`. Gemini was slow for both this evening (~45 s per run).
+
+| Median of 5 | Phase 2 code | Phase 3 code | Change |
+|---|---|---|---|
+| **Latency** | 54.94 s | **50.19 s** | **−4.75 s (−8.6%)** |
+| ↳ waiting for Gemini | 46.50 s | 44.54 s | similar (same Gemini) |
+| ↳ our own time | 6.71 s | **4.65 s** | **−31%** |
+| Tokens per run | 30,234 | **25,126** | **−17%** |
+| Cost per run | $0.0197 | **$0.0173** | **−12%** |
+| Success rate | 5/5 | 5/5 | same |
+
+Pairs (P2 → P3 total): NVDA 54.43 → 51.85, 54.94 → 50.19, 56.02 → 52.93; AAPL 36.38 → 45.98 (Gemini 30.6 vs 41.2 s;
+own time still 5.83 → 4.80); MSFT 55.15 → 48.95. Phase 3 was faster in 4 of 5 pairs and had lower own time in all 5.
+E1 backup switches occurred in both versions (Gemini errors) and every run finished.
+
 ## 5. Verification
 
 `checks/run_log.txt` (offline measured, `scripts/phase3_offline_checks.sh`):
