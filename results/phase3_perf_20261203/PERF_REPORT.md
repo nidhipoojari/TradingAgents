@@ -78,6 +78,27 @@ Raw: `timeline_before_r*.json`, `timeline_after_r*.json`.
   alternating Phase 2 and Phase 3, so both face the same Gemini and the same machine. Expected from the Nov 27–28
   matched runs: Phase 3 in Phase 2's range (25–31 s). That is an expectation, not a measurement.
 
+## 4b. Live rerun on an idle computer — 2026-12-03 21:45 (live, paid, 5 runs)
+
+`scripts/phase2_eval.py run phase3 --max-load 2` after stopping stale processes (load 0.14–0.23, 5.25 GB free,
+CPU stalls ~0.04 s and memory stalls 0 s per run). Records: `live_rerun_20261203_214556/` (copied from
+`eval/phase3_live_rerun_20261203_214556/`). Same plan, tickers, date, analyst (market) and Gemini settings as Phase 2.
+
+| Median of 5 | Phase 2 (`eval/phase2`) | Phase 3 rerun | Change |
+|---|---|---|---|
+| Latency | 30.20 s | 38.59 s | +28% |
+| ↳ waiting for Gemini | 25.63 s | 32.28 s | +26% (Google) |
+| ↳ our own time | 5.21 s | **4.29 s** | **−18%** |
+| Tokens per run | 31,664 | **25,506** | **−19%** |
+| Cost per run | $0.0209 | **$0.0174** | **−17%** |
+| Success rate | 5/5 | 5/5 | same |
+| Langfuse send | not measured | 0.41–0.61 s | — |
+
+Per run (wall / Gemini / own): 42.27/32.28/9.99 (first run, 2.4 s before the first call; cause not verified),
+46.42/42.66/3.76, 32.95/29.02/3.93, 33.24/28.33/4.91, 38.59/34.30/4.29. Two runs used the E1 backup after Gemini
+errors (03_NVDA 1 switch, 05_MSFT 5) and finished. Conclusion: our own time and cost are below Phase 2; the total
+is higher only because Gemini answered more slowly than on 2026-11-14 (fewer tokens, more time).
+
 ## 5. Verification
 
 `checks/run_log.txt` (offline measured, `scripts/phase3_offline_checks.sh`):
