@@ -1,0 +1,6 @@
+plan,run_id,ticker,code,tracing,exit_code,wall_seconds,llm_calls,tool_calls,tokens_in,tokens_out,tokens_total,cli_elapsed_seconds,cost_usd,e2_hits,e2_misses,e2_hit_rate_pct,e3_cost_usd,e3_llm_errors,e3_models,e3_llm_busy_seconds,e3_before_first_llm_seconds,e3_between_llm_seconds,e3_after_last_llm_seconds,rating,e1_fallback_lines,load_1m_before,mem_available_gb_before,idle_wait_seconds,cpu_stall_seconds_during,mem_stall_seconds_during,success
+phase3,01_NVDA,NVDA,phase3,True,0,43.561,10,3,18879,4948,23827,40.5,0.018034,0,5,0.0,0.018034,0,gemini-3.5-flash-lite,39.436,0.793,0.555,0.023,Overweight,0,2.89,,10.0,,,True
+phase3,02_NVDA,NVDA,phase3,True,0,40.03,11,3,21797,6244,28041,37.5,0.022149,4,1,80.0,,1,"gemini-3.1-flash-lite,gemini-3.5-flash-lite",36.705,0.747,0.299,0.024,Hold,1,1.71,,0.0,,,True
+phase3,03_NVDA,NVDA,phase3,True,0,36.541,10,3,18402,4703,23105,33.9,0.017278,5,0,100.0,0.017278,0,gemini-3.5-flash-lite,33.328,0.733,0.126,0.024,Hold,0,1.79,,0.0,,,True
+phase3,04_AAPL,AAPL,phase3,True,0,51.979,11,3,20079,6027,26106,49.7,0.021091,0,5,0.0,,1,"gemini-3.1-flash-lite,gemini-3.5-flash-lite",48.612,0.742,0.559,0.025,Overweight,1,0.99,,0.0,,,True
+phase3,05_MSFT,MSFT,phase3,True,0,648.61,12,3,18919,5584,24503,646.0,0.019636,0,5,0.0,,2,"gemini-3.1-flash-lite,gemini-3.5-flash-lite",644.895,0.776,0.542,0.025,Hold,2,1.61,,0.0,,,True

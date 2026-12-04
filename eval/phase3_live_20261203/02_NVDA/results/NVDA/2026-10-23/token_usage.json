@@ -1,0 +1,19 @@
+{
+  "llm_calls": 11,
+  "tool_calls": 3,
+  "tokens_in": 21797,
+  "tokens_out": 6244,
+  "llm_provider": "google",
+  "quick_think_llm": "gemini-3.5-flash-lite",
+  "deep_think_llm": "gemini-3.5-flash-lite",
+  "elapsed_seconds": 37.5,
+  "tokens_total": 28041,
+  "e2_cache": {
+    "hits": 4,
+    "misses": 1,
+    "skipped": 0,
+    "hit_rate_pct": 80.0
+  },
+  "run_id": "20261203-224142-81edba55",
+  "source": "cli"
+}
