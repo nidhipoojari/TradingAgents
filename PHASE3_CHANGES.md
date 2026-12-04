@@ -1044,7 +1044,7 @@ with the fix (1 switch); only that run's own "deep tier" label stays as written.
 ## Phase 2 limitations and common errors (2026-11-24)
 
 Offline implementation of the seven Phase 2 limitations and the documented common errors. Full status,
-evidence and what still needs approval: **PHASE3_GAP_REPORT.md**. All new behaviour is off by default or
+evidence and what still needs approval: **docs/phase3/PHASE3_GAP_REPORT.md**. All new behaviour is off by default or
 only changes what happens after a failure, so a healthy run is unchanged (matched benchmark below).
 
 | Setting (`.env`) | Default | Effect |
@@ -1197,7 +1197,7 @@ The new tests cover:
 
 ## Live smoke tests
 
-Completed on 2026-11-22: see `PHASE3_SMOKE_TESTS.md` (`scripts/smoke/`) for the commands, safeguards and full
+Completed on 2026-11-22: see `docs/phase3/PHASE3_SMOKE_TESTS.md` (`scripts/smoke/`) for the commands, safeguards and full
 results. Each run was approved on its own, run once, and not retried; outputs are kept in
 `results/phase3_smoke/` (git-ignored).
 
@@ -1212,7 +1212,7 @@ runs: its command was not recorded, and its one FAIL (`e1.routing`) was a defect
 both tiers), since corrected. After the Alpaca runs the request meter was changed to label the normal 404s from
 `get_open_position` and `get_order_by_client_id` as `EXPECTED_NOT_FOUND` instead of "failed", while still
 failing on any other error; the saved reports keep the original labels. Live limitations (one run each; E1
-fallback, E2 warm hits and order fills tested offline only) are listed in `PHASE3_SMOKE_TESTS.md`.
+fallback, E2 warm hits and order fills tested offline only) are listed in `docs/phase3/PHASE3_SMOKE_TESTS.md`.
 
 ## Packaging
 
