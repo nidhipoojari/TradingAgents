@@ -217,7 +217,54 @@ def _collect(run_dir: Path, ticker: str, primary_model: str) -> dict:
     return row
 
 
-def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path | None) -> None:
+def _pressure_total(kind: str) -> float | None:
+    """Seconds, since boot, that some task waited for this resource (Linux PSI); None where unavailable."""
+    try:
+        line = Path(f"/proc/pressure/{kind}").read_text().splitlines()[0]
+        return int(line.rsplit("total=", 1)[1]) / 1e6
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def machine_load() -> dict:
+    """How busy this computer is now: 1-min load average, CPUs, memory available, CPU/memory stall totals."""
+    available = None
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                available = round(int(line.split()[1]) / 1024 / 1024, 2)
+    except OSError:
+        pass
+    return {"load_1m": round(os.getloadavg()[0], 2), "cpus": os.cpu_count(), "mem_available_gb": available,
+            "cpu_stall_total": _pressure_total("cpu"), "mem_stall_total": _pressure_total("memory")}
+
+
+def wait_until_idle(max_load: float, limit: float = 300.0, poll: float = 5.0) -> tuple[dict, float]:
+    """Wait (up to ``limit`` s) until the 1-min load average is at most ``max_load``; return the load and wait."""
+    began = time.monotonic()
+    load = machine_load()
+    while load["load_1m"] > max_load and time.monotonic() - began < limit:
+        print(f"    computer busy (load {load['load_1m']} > {max_load}); waiting ...", flush=True)
+        time.sleep(poll)
+        load = machine_load()
+    return load, round(time.monotonic() - began, 1)
+
+
+def _stall(before: dict, after: dict, key: str) -> float | None:
+    if before[key] is None or after[key] is None:
+        return None
+    return round(after[key] - before[key], 3)
+
+
+def load_columns(before: dict, after: dict, waited: float) -> dict:
+    """The runs.csv columns that say how busy the computer was: before the run, and stalls during it."""
+    return {"load_1m_before": before["load_1m"], "mem_available_gb_before": before["mem_available_gb"],
+            "idle_wait_seconds": waited, "cpu_stall_seconds_during": _stall(before, after, "cpu_stall_total"),
+            "mem_stall_seconds_during": _stall(before, after, "mem_stall_total")}
+
+
+def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path | None,
+             max_load: float | None = None) -> None:
     plan = PLANS[name]
     tree: Path = plan["tree"]
     # Runs start in the tree under test, so every path handed to them is absolute.
@@ -264,7 +311,8 @@ def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path
         run_dir = out / run_id
         run_dir.mkdir()
         env = _env(run_dir, cache_dir, plan["env"], extra)
-        print(f"[{name}] {run_id} ...", flush=True)
+        before, waited = wait_until_idle(max_load) if max_load is not None else (machine_load(), 0.0)
+        print(f"[{name}] {run_id} ... (load {before['load_1m']}, {before['mem_available_gb']} GB free)", flush=True)
         began = time.perf_counter()
         with (run_dir / "console.log").open("w") as log:
             proc = subprocess.run([sys.executable, "-m", "cli.main", "--ticker", ticker, *_cli_args(plan)],
@@ -272,7 +320,8 @@ def run_plan(name: str, out: Path, dry_run: bool, pause: float, cache_from: Path
         wall = round(time.perf_counter() - began, 3)
         row = {"plan": name, "run_id": run_id, "ticker": ticker,
                "tracing": env.get("E3_TRACE_ENABLED") == "1", "exit_code": proc.returncode,
-               "wall_seconds": wall, **_collect(run_dir, ticker, primary_model)}
+               "wall_seconds": wall, **_collect(run_dir, ticker, primary_model),
+               **load_columns(before, machine_load(), waited)}
         row["success"] = proc.returncode == 0 and row["rating"] is not None
         rows.append(row)
         manifest["runs"].append({"run_id": run_id, "extra_env": extra})
@@ -387,11 +436,14 @@ def main() -> None:
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--pause", type=float, default=10.0, help="seconds between runs (rate limits)")
     run.add_argument("--cache-from", type=Path, help="copy this plan dir's data_cache first (warm cache)")
+    run.add_argument("--max-load", type=float, default=None,
+                     help="before each run, wait (up to 5 min) until the 1-min load average is at most this; "
+                          "the load before and CPU/memory stalls during each run are recorded either way")
     summ = sub.add_parser("summarize")
     summ.add_argument("dirs", type=Path, nargs="+")
     args = parser.parse_args()
     if args.command == "run":
-        run_plan(args.plan, args.out, args.dry_run, args.pause, args.cache_from)
+        run_plan(args.plan, args.out, args.dry_run, args.pause, args.cache_from, args.max_load)
     else:
         summarize(args.dirs)
 
