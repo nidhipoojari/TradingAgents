@@ -39,9 +39,9 @@ Team: Joe Defusco, Shubhan Bhat, Nidhi Poojari.
 | --- | --- | --- |
 | Phase 1 | Original project built, deployed and run | commit `92d7dd0` |
 | Phase 2 | E1 model routing + backup model, E2 market-data cache, E3 tracing + cost monitoring | commit `aa763f7` (PRs #1–#12) |
-| Phase 3 | F1 Streamlit dashboard + human-approved Alpaca paper trading, F2 MCP server, one shared analysis service, Makefile | `main` (PRs #14–#15) |
+| Phase 3 | F1 Streamlit dashboard + human-approved Alpaca paper trading, F2 MCP server, one shared analysis service, Makefile, all new code under complexity 10 | `main` (PRs #14–#24) |
 
-File-by-file change lists: [PHASE2_CHANGES.md](PHASE2_CHANGES.md) and [PHASE3_CHANGES.md](PHASE3_CHANGES.md).
+File-by-file change lists: [PHASE2_CHANGES.md](PHASE2_CHANGES.md) and [PHASE3_CHANGES.md](PHASE3_CHANGES.md). Other Phase 3 notes (smoke tests, gap report, handoff) are in [docs/phase3/](docs/phase3/).
 
 ### Quick start
 
@@ -75,7 +75,8 @@ Open `.env` and set `GOOGLE_API_KEY`. Then:
 
 - **Shared analysis service** (`tradingagents/service.py`, `tradingagents/worker.py`): the CLI, the dashboard and the MCP server all run analyses through the same code, so E1, E2 and E3 work the same everywhere. Dashboard and MCP runs happen in a separate worker process with a time limit, a cap on model calls and a cost budget. Only one analysis runs at a time; a second request gets a "busy" message.
 - **F1, dashboard + paper trading** (`tradingagents/dashboard/`, `tradingagents/execution/`): run an analysis, follow its progress, read the reports and debates, and see the model, token, cost and cache numbers. The final rating becomes a trade proposal, and only a signed-in person can approve it.
-- **F2, MCP server** (`tradingagents/mcp_server.py`, `tradingagents/mcp_read_tools.py`): lets AI assistants such as Claude Code use TradeDesk AI through five read-only tools. No tool can approve or place an order.
+- **F2, MCP server** (`tradingagents/mcp_server.py`, `tradingagents/mcp_read_tools.py`): lets AI assistants such as Claude Code use TradeDesk AI through five read-only tools. No tool can approve or place an order. `analyze_stock` is limited to 20 analyses per rolling hour.
+- **Error handling**: clear messages for 12 error cases, including a bad ticker, a future date, a Gemini 429 or 503, no network (cached market data still works), missing Alpaca keys, a market-closed order and the MCP rate limit. If a request is cancelled while the worker is still starting, the run slot is freed at once.
 
 ### Using the dashboard (F1)
 
@@ -112,7 +113,7 @@ python -m tradingagents.execution.identity add-user YOUR_NAME --file ~/.tradinga
 
 | Tool | What it does |
 | --- | --- |
-| `analyze_stock` | Runs a new analysis (uses Gemini; limited by the MCP call and cost limits) |
+| `analyze_stock` | Runs a new analysis (uses Gemini; limited by the MCP call and cost limits, and 20 per hour) |
 | `get_report` | Returns a saved report, or one section of it |
 | `get_run_metrics` | Returns time, tokens, cost, E1 switches and E2 cache counts for a run |
 | `list_recent_runs` | Lists recent runs (up to 50) |
@@ -138,26 +139,33 @@ All are optional and go in `.env`. Leaving them out keeps the defaults. `.env.ex
 | `TRADINGAGENTS_DASHBOARD_MAX_LLM_CALLS`, `TRADINGAGENTS_DASHBOARD_MAX_COST_USD` | F1 per-run limits | `15`, `0.04` |
 | `TRADINGAGENTS_MCP_MAX_LLM_CALLS`, `TRADINGAGENTS_MCP_MAX_COST_USD` | F2 per-run limits | 1.5 × the expected calls, `0.04` |
 | `TRADINGAGENTS_MCP_TIMEOUT_SECONDS` | F2 time limit for `analyze_stock` | `900` |
+| `TRADINGAGENTS_MCP_MAX_ANALYSES_PER_HOUR` | F2 most `analyze_stock` runs in any rolling hour | `20` |
+| `TRADINGAGENTS_LLM_TIMEOUT` | Seconds before one model call gives up and E1 tries the backup | `600` for Gemini |
 | `TRADINGAGENTS_MCP_TOKEN` | F2 token, needed only for HTTP | 16+ characters |
 | `E3_PRICING_JSON` | Prices for the cost limits (the dashboard and MCP need it) | `e3_pricing.json` |
 
 ### Phase 3 results
 
-Phase 2 code vs Phase 3 code under the same conditions (NVDA, 2026-10-23, market analyst only, E2 on):
+Phase 2 code vs Phase 3 code under the same conditions (`scripts/phase2_eval.py`, NVDA, 2026-10-23, market analyst only, E2 on, 3 runs each). Phase 3 was run on 2026-12-03 on the final code, which includes the shorter agent prompts from PR #20:
 
-| Metric | Phase 2 (3 runs) | Phase 3 (1 run) |
+| Metric (NVDA, 3 runs) | Phase 2 | Phase 3 |
 | --- | --- | --- |
-| Run time | 26.8–30.2 s (median 29.6 s) | 27.4 s |
-| LLM calls | 10–11 | 10 |
-| Tokens | 31,341–32,793 | 32,393 |
-| Estimated cost | $0.0204–$0.0217 | $0.0213 |
+| Tokens (mean) | 31,933 | **24,991 (−22%)** |
+| Estimated cost (mean) | $0.0210 | **$0.0192** |
+| Our own code time (wall time minus time inside model calls, mean) | 4.9 s | **3.6 s** |
+| LLM calls (mean) | 10.3 | 10.3 |
+| Run time (median) | 29.6 s | 40.0 s |
+| One model call (median) | 2.06 s | 3.38 s |
 
-The new features didn't make the agent slower or more expensive.
+Phase 3 sends fewer tokens, costs less and spends less time in its own code. The longer run time all came from waiting on Gemini: that evening each call took about 1.6× longer, with 503 "high demand" errors, and E1 switched to the backup model 4 times. All 5 runs still finished. One MSFT run was an outlier at 648 s, because a single call hung until the 600 s Gemini timeout before E1 moved to the backup. Details: [eval/phase3_live_20261203/](eval/phase3_live_20261203/README.md).
+
+An earlier single matched run on 2026-11-27, before the prompt changes, took 27.4 s with 32,393 tokens, inside Phase 2's range (`results/phase3_matched_nvda_20261127/`).
 
 | Other Phase 3 checks | Result |
 | --- | --- |
 | Live dashboard run, NVDA, all four analysts | 31.1 s click to result, 16 calls, 59,952 tokens, about $0.034 |
 | Gemini 429 during that run | E1 opened the circuit breaker and the backup model finished the run |
+| Code complexity (lizard, the 29 new Phase 3 files) | 0 functions above CCN 10 or 60 lines; 571 functions, average CCN 3.7, 5,884 lines of code ([results/phase3_complexity_refactor_20261203/](results/phase3_complexity_refactor_20261203/SUMMARY.md)) |
 | Offline tests | 1,391 in Phase 2 → 2,196 in Phase 3 (2,194 pass, 1 skipped, 1 live-API integration test deselected) |
 | Same workload through CLI, dashboard and MCP | Same rating, report, calls and tokens |
 | Risk-debate prompt fix | Each argument is now sent once: about 1,285 fewer input tokens per four-analyst run (estimated from saved prompts) |
