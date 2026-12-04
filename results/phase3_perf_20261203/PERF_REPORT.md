@@ -16,12 +16,27 @@ gives the session start and save. Seconds:
 | 04 AAPL | 50.9 | 9.1 | 36.2 | 32.0 | 5.6 |
 | 05 MSFT | 45.0 | 12.0 | 31.3 | 27.3 | 1.7 |
 
-- **Gemini's own response time is the larger part: 27.3–45.9 s per run (median 32.0 s).** In 4 of 5 runs Gemini
-  alone took longer than Phase 2's whole 29.6 s median. The replay profile from the earlier live run had 24.1 s
-  of model time for the same 10 calls. Run 01 also got `503 UNAVAILABLE … high demand` from Google.
-- **Our own overhead: 9.8–19.3 s per run outside the analysis** (start-up before E3, shutdown after it), plus
-  2–3 s inside the session before the first model call (graph build, Gemini client import, data).
-- Inside the session, time between model calls was 0.5–1.9 s: not a bottleneck.
+- **Correction (supersedes an earlier reading of this table):** the slowdown is mostly *not* Gemini. Split of each
+  run into time waiting on Gemini and everything else (`wall_seconds − e3_llm_busy_seconds`, from each `runs.csv`):
+
+| Live runs (5 each unless noted) | Not-Gemini time | Before 1st call (local) | Between calls (local) | Gemini time | Tokens in |
+|---|---|---|---|---|---|
+| Phase 2, 2026-11-14 (`eval/phase2`) | 4.6–5.8 s | 0.71–0.84 s | 0.20–0.70 s | 21.5–25.6 s (NVDA) | 26.3k–27.4k |
+| Phase 3 matched, 2026-11-27/28 (3 runs) | 4.3–5.5 s | 0.84–1.03 s | 0.53–0.80 s | 21.1–25.9 s | 21.2k–27.1k |
+| Phase 3 benchmark, 2026-12-03 | **12.7–24.0 s** | **1.98–2.86 s** | 0.49–1.87 s | 27.3–45.9 s | 20.3k–23.2k |
+
+- The same Phase 3 design ran at Phase 2 speed on Nov 27–28. On Dec 3 even purely local steps (before the first
+  call, between calls) were 2–3× slower, while each run sent *fewer* tokens than before. That pattern points to
+  the conditions of that benchmark (a busy computer is the most likely, plus a slower Gemini: one 503 "high
+  demand"), not to the code. It cannot be proven from the saved files: nothing records what else was running.
+  "Gemini time" is measured from our callbacks, so it too includes local processing and grows on a busy machine.
+- **Tracing:** Phase 2 ran with E3 tracing on as well (`PHASE2` env in `scripts/phase2_eval.py`), so it is not a
+  new Phase 3 cost. Measured: ~0.013 s per run to record traces locally, plus the final send to Langfuse
+  (0.18–1.07 s on Nov 28, 0.60–1.06 s on Dec 3), capped at 10 s. Phase 2 did not time the send, so there is no
+  Phase 2 number for it.
+- **Running calls in parallel:** the analysts already run at the same time (`graph/setup.py`); the benchmark uses
+  one analyst. The other calls are a debate chain (Bull → Bear → Research Manager → Trader → three risk analysts →
+  Portfolio Manager) where each reads the previous answer, so running them in parallel would change the method.
 
 ## 2. Offline timeline of the same CLI command (before any change)
 
@@ -54,19 +69,14 @@ A test written for the fast exit first found that a buffered file still open at 
 
 Raw: `timeline_before_r*.json`, `timeline_after_r*.json`.
 
-## 4. What remains, and what is outside our control
+## 4. What remains
 
-- **Gemini (Google): 27–46 s per run in the live benchmark.** No code change here shortens Google's response
-  time; the model, prompts and call count are unchanged (10 calls, as Phase 2). On a day when Gemini answers as
-  it did for the replay profile (~24 s), Phase 3 would be ≈ 24 + ~4.5 s of our overhead.
-- Imports still ~3.5 s: the agent graph, `pandas`, `yfinance` and LangChain are needed by every analysis.
-  Lazy-loading them would only move the time into the run.
-- Live-only costs not reproducible offline: the real Langfuse client (~1–2 s import) and the Gemini SDK
-  (~1.5–2.7 s import) are needed when E3 is on and for Gemini; Langfuse's own exit-time shutdown (1.7–5.6 s
-  live after the E3 save, vs 1.5 s offline) talks to the Langfuse server and still runs (it must, to not lose
-  traces). A rerun of the live benchmark is needed to measure the new end-to-end figure.
-- Estimated effect on the live median, if Gemini behaved as on 2026-12-03: 50.9 s − ~2.8 s ≈ 48 s. That is an
-  estimate from offline savings, not a measurement.
+- The code-side fixes above lower our overhead further (offline, the current CLI path takes 2.8–3.6 s vs
+  5.9–6.8 s for the Phase 2 code, on an idle machine, scripted models).
+- Gemini's own response time varies with Google's load and is outside our control.
+- **Next step (paid, needs approval):** rerun the 5-run benchmark with nothing else running on the computer,
+  alternating Phase 2 and Phase 3, so both face the same Gemini and the same machine. Expected from the Nov 27–28
+  matched runs: Phase 3 in Phase 2's range (25–31 s). That is an expectation, not a measurement.
 
 ## 5. Verification
 
