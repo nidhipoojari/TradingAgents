@@ -242,14 +242,24 @@ def machine_load() -> dict:
                 available = round(int(line.split()[1]) / 1024 / 1024, 2)
     except OSError:
         pass
-    return {"load_1m": round(os.getloadavg()[0], 2), "cpus": os.cpu_count(), "mem_available_gb": available,
+    return {"load_1m": _load_average(), "cpus": os.cpu_count(), "mem_available_gb": available,
             "cpu_stall_total": _pressure_total("cpu"), "mem_stall_total": _pressure_total("memory")}
 
 
+def _load_average() -> float | None:
+    """The 1-min load average; None where the OS has none (Windows has no os.getloadavg)."""
+    getloadavg = getattr(os, "getloadavg", None)
+    return round(getloadavg()[0], 2) if getloadavg else None
+
+
 def wait_until_idle(max_load: float, limit: float = 300.0, poll: float = 5.0) -> tuple[dict, float]:
-    """Wait (up to ``limit`` s) until the 1-min load average is at most ``max_load``; return the load and wait."""
+    """Wait (up to ``limit`` s) until the 1-min load average is at most ``max_load``; return the load and wait.
+    Without a load average (Windows) it cannot tell, so it says so and does not wait."""
     began = time.monotonic()
     load = machine_load()
+    if load["load_1m"] is None:
+        print("    no load average on this computer: --max-load cannot wait for it", flush=True)
+        return load, 0.0
     while load["load_1m"] > max_load and time.monotonic() - began < limit:
         print(f"    computer busy (load {load['load_1m']} > {max_load}); waiting ...", flush=True)
         time.sleep(poll)

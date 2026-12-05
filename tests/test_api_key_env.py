@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests._private_files import assert_owner_only
 from tradingagents.llm_clients.api_key_env import PROVIDER_API_KEY_ENV, get_api_key_env
 
 # ---- Mapping coverage -----------------------------------------------------
@@ -156,7 +157,6 @@ def _prompt_key(prompts, monkeypatch, tmp_path, key="sk-typed-in"):
         prompts.ensure_api_key("openai")
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
 def test_saved_key_file_is_owner_only(monkeypatch, prompts, tmp_path):
     # The prompt writes a real credential; the file must not be readable by
     # other local users whatever the umask is.
@@ -167,10 +167,11 @@ def test_saved_key_file_is_owner_only(monkeypatch, prompts, tmp_path):
         os.umask(old)
     env = tmp_path / ".env"
     assert "sk-typed-in" in env.read_text()
-    assert stat.S_IMODE(env.stat().st_mode) == 0o600
+    assert_owner_only(env)
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+@pytest.mark.skipif(os.name == "nt", reason="the CLI tightens POSIX modes (chmod 0o600); on Windows it does not "
+                                           "change the file's ACL, so an existing shared file stays shared")
 def test_existing_key_file_is_tightened_before_writing(monkeypatch, prompts, tmp_path):
     env = tmp_path / ".env"
     env.write_text("OTHER=1\n")
@@ -180,11 +181,10 @@ def test_existing_key_file_is_tightened_before_writing(monkeypatch, prompts, tmp
     assert "OTHER=1" in env.read_text()
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
 def test_read_only_key_file_is_still_updated(monkeypatch, prompts, tmp_path):
     env = tmp_path / ".env"
     env.write_text("OTHER=1\n")
-    os.chmod(env, 0o400)
+    os.chmod(env, 0o400)                      # on Windows: the read-only attribute
     _prompt_key(prompts, monkeypatch, tmp_path)
     assert "sk-typed-in" in env.read_text()
-    assert stat.S_IMODE(env.stat().st_mode) == 0o600
+    assert_owner_only(env)

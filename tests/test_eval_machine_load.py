@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 
 import pytest
@@ -16,8 +17,21 @@ _SPEC.loader.exec_module(phase2_eval)
 @pytest.mark.unit
 def test_machine_load_reads_this_computer():
     load = phase2_eval.machine_load()
-    assert load["load_1m"] >= 0 and load["cpus"] >= 1
+    if hasattr(os, "getloadavg"):
+        assert load["load_1m"] >= 0
+    else:                                              # Windows: there is no load average to read
+        assert load["load_1m"] is None
+    assert load["cpus"] >= 1
     assert load["mem_available_gb"] is None or load["mem_available_gb"] > 0
+
+
+@pytest.mark.unit
+def test_without_a_load_average_the_benchmark_does_not_wait(monkeypatch, capsys):
+    monkeypatch.delattr(phase2_eval.os, "getloadavg", raising=False)
+    monkeypatch.setattr(phase2_eval.time, "sleep", lambda _s: pytest.fail("must not wait"))
+    load, waited = phase2_eval.wait_until_idle(1.0)
+    assert load["load_1m"] is None and waited == 0.0
+    assert "no load average" in capsys.readouterr().out
 
 
 @pytest.mark.unit

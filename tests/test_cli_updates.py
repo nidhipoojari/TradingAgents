@@ -241,7 +241,27 @@ def _dist(direct=None, installer="pip"):
     return SimpleNamespace(read_text=lambda name: files.get(name))
 
 
+_POSIX_COMMANDS = pytest.mark.skipif(
+    os.name == "nt", reason="upgrade_command gives POSIX shell commands only; on Windows it gives none, "
+                            "as test_windows_gets_no_upgrade_command checks")
+
+
 @pytest.mark.unit
+def test_windows_gets_no_upgrade_command(tmp_path, monkeypatch):
+    """The commands are POSIX shell, so on Windows the CLI shows none rather than a wrong one."""
+    clone = tmp_path / "TradingAgents"
+    (clone / ".git").mkdir(parents=True)
+    monkeypatch.delenv("TRADINGAGENTS_IN_DOCKER", raising=False)
+    editable = _dist({"url": clone.as_uri(), "dir_info": {"editable": True}})
+    vcs = _dist({"url": "https://github.com/TauricResearch/TradingAgents.git", "vcs_info": {"vcs": "git"}})
+    monkeypatch.setattr(updates.os, "name", "nt")
+    commands = [updates.upgrade_command(editable), updates.upgrade_command(vcs)]
+    monkeypatch.undo()
+    assert commands == [None, None]
+
+
+@pytest.mark.unit
+@_POSIX_COMMANDS
 def test_the_upgrade_command_follows_the_install(tmp_path, monkeypatch):
     clone = tmp_path / "TradingAgents"
     (clone / ".git").mkdir(parents=True)
@@ -314,6 +334,7 @@ def test_remote_text_cannot_carry_c1_or_direction_controls():
 
 
 @pytest.mark.unit
+@_POSIX_COMMANDS
 def test_a_uv_git_install_is_upgraded_with_uv(monkeypatch):
     monkeypatch.delenv("TRADINGAGENTS_IN_DOCKER", raising=False)
     monkeypatch.setattr(updates.sys, "executable", "/venv/bin/python")

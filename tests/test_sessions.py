@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import sqlite3
-import stat
 from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 
+from tests._private_files import assert_owner_only
 from tests.test_alpaca_paper import RUN, FakeData, FakeTrading
 from tradingagents.execution import alpaca_paper as ap, identity as auth, order_policy as op
 
@@ -50,7 +50,7 @@ def test_a_sign_in_opens_a_server_side_session(users, store, tmp_path):
     with sqlite3.connect(tmp_path / "auth.sqlite") as db:
         [(ref,)] = db.execute("SELECT ref FROM sessions").fetchall()
     assert ref == auth.session_ref(identity.session) and identity.session not in ref   # only the hash is kept
-    assert stat.S_IMODE((tmp_path / "auth.sqlite").stat().st_mode) == 0o600
+    assert_owner_only(tmp_path / "auth.sqlite")
 
 
 @pytest.mark.unit
@@ -187,7 +187,7 @@ def test_add_user_writes_a_private_hash_file(tmp_path):
     users = _json.loads(path.read_text())
     assert set(users) == {"alice", "bob"} and PASSWORD not in path.read_text()
     assert users["alice"].startswith("scrypt$") and auth.check_password(PASSWORD, users["alice"])
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert_owner_only(path)
     auth.add_user(path, "alice", "a new long password")               # replaced, bob kept
     users = _json.loads(path.read_text())
     assert auth.check_password("a new long password", users["alice"]) and "bob" in users
