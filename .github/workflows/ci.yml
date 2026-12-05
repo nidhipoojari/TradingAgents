@@ -11,16 +11,26 @@ concurrency:
 
 jobs:
   test:
-    name: tests (py${{ matrix.python-version }}${{ matrix.tz && format(', {0}', matrix.tz) || '' }})
-    runs-on: ubuntu-latest
+    name: tests (py${{ matrix.python-version }}${{ matrix.tz && format(', {0}', matrix.tz) || '' }}${{ matrix.os != 'ubuntu-latest' && format(', {0}', matrix.os) || '' }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.11", "3.12", "3.13", "3.14"]
-        # One run away from UTC, so a test that only passes in UTC fails here.
         include:
+          # One run away from UTC, so a test that only passes in UTC fails here.
           - python-version: "3.12"
             tz: America/New_York
+          # The suite also runs natively on macOS (new jobs: os is not ubuntu-latest).
+          - os: macos-latest
+            python-version: "3.11"
+          - os: macos-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.13"
+          - os: macos-latest
+            python-version: "3.14"
     env:
       TZ: ${{ matrix.tz }}
     steps:
