@@ -1,0 +1,3 @@
+# Raw tool output kept byte-for-byte as evidence (Lizard, CLOC, git numstat): exempt from whitespace checks.
+*.txt -whitespace
+*.csv -whitespace
