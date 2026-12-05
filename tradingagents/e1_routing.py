@@ -63,11 +63,16 @@ def pick_model(agent: str, quick_llm, deep_llm):
     return deep_llm if tier == "deep" else quick_llm
 
 
+# Parallel analysts can switch to the backup at the same moment. On Windows an append is a seek and a
+# write, not one atomic step, so two threads could write over each other and a switch would be lost.
+_LOG_LOCK = threading.Lock()
+
+
 def _log_line(log_file: Path, tier: str, what: str) -> None:
     line = f"{datetime.now():%Y-%m-%d %H:%M:%S} | {tier} tier | {what}"
     logger.warning("E1 fallback: %s", line)
     try:
-        with log_file.open("a", encoding="utf-8") as f:
+        with _LOG_LOCK, log_file.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError:
         pass  # logging must never break the run
