@@ -209,6 +209,20 @@ def test_the_status_line_for_people():
     assert run_budget.describe_snapshot(None) == "Per-run limits: off"
 
 
+@pytest.mark.unit
+def test_a_call_admitted_but_never_run_is_settled_as_refused():
+    # Admitted by the budget, then refused by the CancellationGuard (a parallel analyst tripped the
+    # limit first): it never starts or ends. Settling after the run unwinds moves it to "refused".
+    guard = _guard(calls=5, cost=1.0)
+    _end(guard, _start(guard), 10, 10)
+    _start(guard)                                  # admitted, never ran
+    assert guard.settle_unrun_calls() == 1
+    snap = guard.snapshot()
+    assert snap["llm_calls_started"] == 1 and snap["llm_calls_refused"] == 1
+    assert snap["llm_calls_in_flight"] == 0 and snap["reserved_in_flight_usd"] == 0
+    assert guard.settle_unrun_calls() == 0         # a second settle changes nothing
+
+
 # ------------------------------------------------------------------ the shared service, real graph
 class _NoUsage(ScriptedModel):
     model_name: str = "quiet-m"
@@ -264,10 +278,12 @@ def test_the_call_limit_stops_the_run_as_a_budget_stop(tmp_path, monkeypatch, of
     exc = caught.value
     assert isinstance(exc, service.AnalysisCancelled)          # the stop path releases everything as before
     assert "stopped by its per-run limit (call limit reached: 5 of 5" in str(exc)
-    assert exc.budget["llm_calls_started"] == 5 and exc.budget["llm_calls_refused"] >= 1
+    assert exc.budget["llm_calls_refused"] >= 1 and exc.budget["llm_calls_in_flight"] == 0
     summary = _e3(tmp_path)
     assert summary["status"] == "budget_exceeded" and "call limit" in summary["run_error"]
-    assert summary["observed_llm_calls"] == 5                  # refused calls never started
+    # Refused calls never started. Usually 5 ran; one admitted just as a parallel analyst tripped the
+    # limit is refused by the stop instead, so the count matches what E3 saw run, not always 5.
+    assert 1 <= exc.budget["llm_calls_started"] == summary["observed_llm_calls"] <= 5
     assert summary["run_budget"]["exhausted"] is True
 
 
@@ -291,8 +307,32 @@ def test_an_e1_fallback_spends_the_limit_on_both_calls(tmp_path, monkeypatch, of
     with pytest.raises(service.AnalysisBudgetExceeded) as caught:
         _service(tmp_path, monkeypatch, RunBudget(6, 1.0), broken=True)
     snap, summary = caught.value.budget, _e3(tmp_path)
-    assert snap["llm_calls_started"] == summary["observed_llm_calls"] == 6
-    assert snap["failed_calls"] == summary["observed_llm_errors"] >= 3      # primaries that failed, then backups
+    # Parallel analysts: a call admitted just before another one trips the limit can be refused by the
+    # stop and never run, so the count can end below 6. It must always match what E3 saw run.
+    assert 1 <= snap["llm_calls_started"] == summary["observed_llm_calls"] <= 6
+    assert snap["llm_calls_in_flight"] == 0
+    assert snap["failed_calls"] == summary["observed_llm_errors"] >= 1      # primaries that failed, then backups
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("limit, broken", [(5, False), (6, True)])
+def test_a_call_refused_by_the_stop_after_admission_is_not_counted(tmp_path, monkeypatch, offline,  # noqa: F811
+                                                                   limit, broken):
+    # Force the race CI hit once: slow the CancellationGuard so a call the budget has just admitted is
+    # then refused by the stop a parallel analyst triggered. That call never ran, so the budget must
+    # not count it, and its numbers must match what E3 saw run.
+    gate = service.CancellationGuard.on_chat_model_start
+
+    def slow_gate(self, *args, **kwargs):
+        time.sleep(0.05)
+        return gate(self, *args, **kwargs)
+
+    monkeypatch.setattr(service.CancellationGuard, "on_chat_model_start", slow_gate)
+    with pytest.raises(service.AnalysisBudgetExceeded) as caught:
+        _service(tmp_path, monkeypatch, RunBudget(limit, 1.0), broken=broken)
+    snap, summary = caught.value.budget, _e3(tmp_path)
+    assert snap["llm_calls_started"] == summary["observed_llm_calls"] <= limit
+    assert snap["llm_calls_in_flight"] == 0 and snap["reserved_in_flight_usd"] == 0
 
 
 @pytest.mark.unit
