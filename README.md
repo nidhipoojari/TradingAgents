@@ -39,7 +39,7 @@ Team: Joe Defusco, Shubhan Bhat, Nidhi Poojari.
 | --- | --- | --- |
 | Phase 1 | Original project built, deployed and run | commit `92d7dd0` |
 | Phase 2 | E1 model routing + backup model, E2 market-data cache, E3 tracing + cost monitoring | commit `aa763f7` (PRs #1–#12) |
-| Phase 3 | F1 Streamlit dashboard + human-approved Alpaca paper trading, F2 MCP server, one shared analysis service, Makefile, all new code under complexity 10 | `main` (PRs #14–#24) |
+| Phase 3 | F1 Streamlit dashboard + human-approved Alpaca paper trading, F2 MCP server, one shared analysis service, Makefile, all new code under complexity 10 | tag `phase3-final`, commit `787d9f8` (PRs #14–#31) |
 
 File-by-file change lists: [PHASE2_CHANGES.md](PHASE2_CHANGES.md) and [PHASE3_CHANGES.md](PHASE3_CHANGES.md). Other Phase 3 notes (smoke tests, gap report, handoff) are in [docs/phase3/](docs/phase3/).
 
