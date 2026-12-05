@@ -1,0 +1,24 @@
+TradingAgents — PR #27 Reproducibility Verification
+
+Tester: Shubhan Bhat
+Operating system: Windows with WSL Ubuntu
+Python version: 3.14.4
+Git commit: 36fcdc81d7a675922c5b4e67308e4d548df291a9
+
+Test command:
+python -m pytest -q
+
+Results:
+2197 passed
+0 failed
+1 skipped
+1 deselected
+20 warnings
+100 subtests passed
+
+Execution time: 254.33 seconds
+
+Status: PASS — Automated Test Reproducibility
+
+Evidence:
+pr27_pytest_python314.txt
