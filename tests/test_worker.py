@@ -304,7 +304,10 @@ def test_e3_save_bounds_its_langfuse_flush(tmp_path, monkeypatch):
     assert time.monotonic() - started < 3
     summary = json.loads(session.saved_path.read_text())
     assert summary["langfuse_flush"] == "timed_out"
-    assert 0.3 <= summary["langfuse_flush_seconds"] < 3   # the wait is recorded, up to the bound
+    # The wait is recorded, up to the bound. It is timed with time.monotonic, which on Windows before
+    # Python 3.13 ticks every ~15.6 ms, so a 0.3 s wait can read 0.297: allow that clock's resolution.
+    tick = time.get_clock_info("monotonic").resolution
+    assert 0.3 - tick <= summary["langfuse_flush_seconds"] < 3
 
 
 @pytest.mark.unit

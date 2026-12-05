@@ -139,17 +139,30 @@ def crash_at_startup() -> None:
     raise RuntimeError("simulated import failure")
 
 
+def _stop_whole_process() -> None:
+    """Stop every thread of this process, the heartbeat included, as a real freeze does.
+
+    POSIX: SIGSTOP. Windows has no SIGSTOP; NtSuspendProcess on the current-process handle (-1)
+    suspends all of its threads the same way, and the parent's watchdog can still terminate it."""
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.WinDLL("ntdll").NtSuspendProcess(ctypes.c_void_p(-1))
+    else:
+        import signal
+
+        os.kill(os.getpid(), signal.SIGSTOP)
+
+
 def freeze_during_call() -> None:
     """The whole process stops (no heartbeat) inside the market analyst's first call."""
-    import signal
-
     _offline_vendors()
     model = _scripted()
 
     class Freezing(type(model)):
         def _generate(self, messages, stop=None, run_manager=None, **kwargs):
             if "get_stock_data" in {t.name for t in self.tools}:
-                os.kill(os.getpid(), signal.SIGSTOP)
+                _stop_whole_process()
             return super()._generate(messages, stop, run_manager, **kwargs)
 
     _models(Freezing())
@@ -239,10 +252,8 @@ def die_after_two_calls() -> None:
 def freeze_after_two_calls() -> None:
     """The whole worker stops (no messages, no heartbeat) inside its third model call: the parent
     has only what the worker sent before, including its last checkpoint."""
-    import signal
-
     def freeze():
-        os.kill(os.getpid(), signal.SIGSTOP)
+        _stop_whole_process()
         # A self-sent SIGSTOP can let the sending thread run on briefly (seen under WSL2): block too,
         # so this call can never complete and report back, as in a real freeze.
         threading.Event().wait()

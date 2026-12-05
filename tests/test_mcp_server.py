@@ -124,7 +124,7 @@ def test_the_mcp_path_cannot_reach_the_broker(module):
 @pytest.mark.unit
 def test_only_the_paper_adapter_imports_alpaca():
     offenders = sorted(
-        str(path.relative_to(ROOT))
+        path.relative_to(ROOT).as_posix()
         for package in ("tradingagents", "cli")
         for path in (ROOT / package).rglob("*.py")
         if any(m == "alpaca" or m.startswith("alpaca.") for m in _imported_modules(path))
@@ -135,7 +135,7 @@ def test_only_the_paper_adapter_imports_alpaca():
 @pytest.mark.unit
 def test_streamlit_stays_in_the_page():
     offenders = sorted(
-        str(path.relative_to(ROOT))
+        path.relative_to(ROOT).as_posix()
         for package in ("tradingagents", "cli")
         for path in (ROOT / package).rglob("*.py")
         if any(m.split(".")[0] == "streamlit" for m in _imported_modules(path))
