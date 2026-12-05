@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import re
 import threading
 import time
@@ -404,13 +405,43 @@ def test_playwright_is_an_optional_testing_extra_only():
             assert not any("playwright" in dep for dep in deps), extra
 
 
+def _git(*args) -> bytes:
+    import subprocess
+
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
+
+
+def _git_bash() -> Path | None:
+    """Git for Windows' own bash.exe. A bare "bash" on Windows finds the WSL launcher first (System32 or
+    WindowsApps), which fails on a computer whose WSL has no Linux installed, such as a CI machine."""
+    git_core = Path(_git("--exec-path").decode().strip())          # <Git>/<mingw64|ucrt64>/libexec/git-core
+    bash = git_core.parents[2] / "bin" / "bash.exe"
+    return bash if bash.is_file() else None
+
+
+def _check_setup_script_as_git_records_it(script: Path) -> None:
+    """Windows has no executable bit, and a clone there may get CRLF line endings, which bash refuses.
+    Check what git records instead, which is what every clone gets: the mode and the committed text."""
+    import subprocess
+
+    name = script.relative_to(ROOT).as_posix()
+    assert _git("ls-files", "-s", "--", name).startswith(b"100755 ")
+    bash = _git_bash()
+    if bash is None:
+        pytest.skip("Git for Windows has no bash.exe here, so the script's syntax cannot be checked")
+    assert subprocess.run([str(bash), "-n"], input=_git("show", f":{name}")).returncode == 0
+
+
 @pytest.mark.unit
 def test_the_setup_script_is_valid_and_handles_ubuntu_26_04():
     import subprocess
 
     script = ROOT / "scripts" / "smoke" / "setup_playwright.sh"
-    assert script.stat().st_mode & 0o111
-    assert subprocess.run(["bash", "-n", str(script)]).returncode == 0
+    if os.name == "nt":
+        _check_setup_script_as_git_records_it(script)
+    else:
+        assert script.stat().st_mode & 0o111
+        assert subprocess.run(["bash", "-n", str(script)]).returncode == 0
     text = script.read_text()
     assert "PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64" in text and "--user-libs" in text
     assert "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1" in text

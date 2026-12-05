@@ -2,6 +2,7 @@
 
 import os
 import socket
+import sys
 
 import pytest
 
@@ -63,6 +64,28 @@ def pytest_configure(config):
     yfinance.set_tz_cache_location(tempfile.mkdtemp(prefix="tradingagents-tests-yf-"))
 
 
+def _loopback_socketpair(real_connect):
+    """``socket.socketpair`` for Windows, where Python builds the pair by connecting to its own loopback
+    listener (asyncio does this for every event loop). This connects only to the listener it has just
+    opened, with the real ``connect``; every other connect stays refused. Linux has a native socketpair."""
+
+    def socketpair(family=socket.AF_INET, type=socket.SOCK_STREAM, proto=0):
+        host = {socket.AF_INET: "127.0.0.1", socket.AF_INET6: "::1"}[family]
+        with socket.socket(family, type, proto) as listener:
+            listener.bind((host, 0))
+            listener.listen()
+            client = socket.socket(family, type, proto)
+            real_connect(client, listener.getsockname()[:2])
+            server, _ = listener.accept()
+        if server.getpeername() != client.getsockname():   # as CPython checks: only our own client
+            server.close()
+            client.close()
+            raise ConnectionError("unexpected peer on the test socketpair listener")
+        return server, client
+
+    return socketpair
+
+
 @pytest.fixture(autouse=True)
 def _no_network(request, monkeypatch):
     """Tests do not reach the network; one that must is marked integration."""
@@ -72,6 +95,8 @@ def _no_network(request, monkeypatch):
     def refuse(*args, **kwargs):
         raise OSError(f"test tried to reach the network: {args[1:] or kwargs}")
 
+    if sys.platform == "win32":
+        monkeypatch.setattr(socket, "socketpair", _loopback_socketpair(socket.socket.connect))
     monkeypatch.setattr(socket.socket, "connect", refuse)
     monkeypatch.setattr(socket.socket, "connect_ex", refuse)
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: refuse(None, *a))
