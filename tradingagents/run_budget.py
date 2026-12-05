@@ -343,6 +343,20 @@ class BudgetGuard(BaseCallbackHandler):
                 # No usage reported: it may still have been billed for its input, so charge that estimate.
                 self.unreported_usd += self._cost(price, input_estimate, 0)
 
+    def settle_unrun_calls(self) -> int:
+        """Once the run has unwound, count calls that were admitted but never ran as refused.
+
+        A call is counted here when it is admitted, but a later handler can still refuse it: when a
+        parallel analyst trips the limit at the same moment, the CancellationGuard refuses the call
+        that was just admitted, and it never starts or ends. After the graph has unwound, every call
+        that really ran has ended, so any entry still in flight is one of these. Returns how many."""
+        with self._lock:
+            unrun = len(self._in_flight)
+            self.calls_started -= unrun
+            self.refused += unrun
+            self._in_flight.clear()
+            return unrun
+
     # ------------------------------------------------------------------ reporting
     def snapshot(self) -> dict[str, Any]:
         with self._lock:

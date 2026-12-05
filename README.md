@@ -166,7 +166,7 @@ A separate Phase 3-only rerun later that night ([eval/phase3_live_20261203/](eva
 | Live dashboard run, NVDA, all four analysts | 31.1 s click to result, 16 calls, 59,952 tokens, about $0.034 |
 | Gemini 429 during that run | E1 opened the circuit breaker and the backup model finished the run |
 | Code complexity (lizard, the 29 new Phase 3 files) | 0 functions above CCN 10 or 60 lines; 571 functions, average CCN 3.7, 5,884 lines of code ([results/phase3_complexity_refactor_20261203/](results/phase3_complexity_refactor_20261203/SUMMARY.md)) |
-| Offline tests | 1,391 in Phase 2 → 2,196 in Phase 3 (2,194 pass, 1 skipped, 1 live-API integration test deselected) |
+| Offline tests | 1,391 in Phase 2 → 2,199 in Phase 3 (2,197 pass, 1 skipped, 1 live-API integration test deselected) |
 | Same workload through CLI, dashboard and MCP | Same rating, report, calls and tokens |
 | Risk-debate prompt fix | Each argument is now sent once: about 1,285 fewer input tokens per four-analyst run (estimated from saved prompts) |
 

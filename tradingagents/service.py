@@ -860,6 +860,8 @@ def _finish_stopped(run: _Run, cancelled: AnalysisCancelled) -> None:
     past here and the lock can be released. Save E3 and the run record, labelled by how it stopped."""
     e3 = run.e3
     cancelled.mark_released()
+    if run.budget_guard is not None:
+        run.budget_guard.settle_unrun_calls()   # admitted, then refused by the stop: they never ran
     e3.mark_analysis_finished()
     if run.retries is not None:
         e3.sdk_retries_observed = run.retries.report()
